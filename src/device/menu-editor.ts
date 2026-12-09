@@ -24,6 +24,32 @@ export function makeMenuEditor(slots: Slot[]) {
   let held = -1,
     moving = false,
     pendingDelete = -1
+  let origin = -1
+  const shifts = new Map<number, Point>()
+  function previewOrder() {
+    if (!moving || held < 0) return
+    let nearest = held
+    let best = Infinity
+    for (let i = 0; i < order.length; i++) {
+      const slot = point(i)
+      const distance = Math.hypot(pointer.x - slot.x, pointer.y - slot.y)
+      if (distance < best) {
+        best = distance
+        nearest = i
+      }
+    }
+    if (nearest === held) return
+    const direction = Math.sign(nearest - held)
+    for (let i = held + direction; i !== nearest + direction; i += direction) {
+      const from = point(i),
+        to = point(i - direction)
+      const shift = shifts.get(order[i]) ?? { x: 0, y: 0 }
+      shifts.set(order[i], { x: from.x - to.x + shift.x, y: from.y - to.y + shift.y })
+    }
+    const [id] = order.splice(held, 1)
+    order.splice(nearest, 0, id)
+    held = nearest
+  }
   let action: 'badge' | 'confirm' | 'cancel' | undefined
   let pointer: Point = { x: 0, y: 0 }
   const persist = () => savePreference('menu-order', JSON.stringify(order))
@@ -41,6 +67,12 @@ export function makeMenuEditor(slots: Slot[]) {
     if (p.y >= 67 && p.y <= 125) return 'cancel'
   }
   function clearGesture() {
+    if (origin >= 0 && held !== origin) {
+      const [id] = order.splice(held, 1)
+      order.splice(origin, 0, id)
+      shifts.clear()
+    }
+    origin = -1
     held = -1
     moving = false
     action = undefined
@@ -61,6 +93,11 @@ export function makeMenuEditor(slots: Slot[]) {
   ) {
     const p = moving && held === index ? pointer : point(index)
     const floating = moving && held === index
+    const shift = shifts.get(order[index])
+    if (shift && !floating && !reduced) {
+      p.x += shift.x
+      p.y += shift.y
+    }
     const angle = phase + order[index] * 2
     const jiggle = reduced || floating ? 0 : mix * 0.25
     const x = normal.x + (p.x - normal.x) * mix + 2.1 * jiggle * Math.sin(angle)
@@ -134,7 +171,11 @@ export function makeMenuEditor(slots: Slot[]) {
       action = undefined
       if (pendingDelete >= 0) return
       if (held < 0) scroll(-dy)
-      else moving = true
+      else {
+        if (!moving) origin = held
+        moving = true
+        previewOrder()
+      }
     },
     release(commit: boolean) {
       if (commit && action === 'confirm' && pendingDelete >= 0) {
@@ -145,14 +186,8 @@ export function makeMenuEditor(slots: Slot[]) {
       } else if (commit && action === 'cancel') pendingDelete = -1
       else if (commit && action === 'badge') pendingDelete = held
       else if (commit && moving && held >= 0) {
-        const distance = (index: number) => {
-          const p = point(index)
-          return Math.hypot(pointer.x - p.x, pointer.y - p.y)
-        }
-        let nearest = held
-        for (let i = 0; i < order.length; i++) if (distance(i) < distance(nearest)) nearest = i
-        const [id] = order.splice(held, 1)
-        order.splice(nearest, 0, id)
+        previewOrder()
+        origin = -1
         persist()
       }
       clearGesture()
@@ -166,6 +201,13 @@ export function makeMenuEditor(slots: Slot[]) {
     ) {
       phase += elapsed * 24
       if (moving && Math.abs(pointer.y) > 188) scroll(Math.sign(pointer.y) * elapsed * 160)
+      previewOrder()
+      const decay = reduced ? 0 : Math.exp(-elapsed / 0.07)
+      for (const [id, shift] of shifts) {
+        shift.x *= decay
+        shift.y *= decay
+        if (Math.hypot(shift.x, shift.y) < 0.05) shifts.delete(id)
+      }
       ctx.fillStyle = '#000'
       ctx.fillRect(-207, -252.5, 414, 505)
       if (pendingDelete < 0) {
