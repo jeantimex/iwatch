@@ -1,3 +1,4 @@
+import { roundBubble, roundDiameter } from './round-grid'
 import { readPreference, savePreference } from '../preferences'
 
 type Point = { x: number; y: number }
@@ -54,7 +55,8 @@ export function makeMenuEditor(
     let best = Infinity
     for (let i = 0; i < order.length; i++) {
       const slot = point(i)
-      const distance = Math.hypot(pointer.x - slot.x, pointer.y - slot.y)
+      const center = round ? roundBubble(slot.x, slot.y, 0) : slot
+      const distance = Math.hypot(pointer.x - center.x, pointer.y - center.y)
       if (distance < best) {
         best = distance
         nearest = i
@@ -137,14 +139,21 @@ export function makeMenuEditor(
     }
     const angle = phase + order[index] * 2
     const jiggle = reduced || floating ? 0 : mix * 0.25
-    const x = normal.x + (p.x - normal.x) * mix + 2.1 * jiggle * Math.sin(angle)
-    const y = normal.y + (p.y - normal.y) * mix + 1.5 * jiggle * Math.cos(angle)
     const editRadius = 35 * (1 + 0.5 * lift[order[index]])
-    const radius = normal.radius + (editRadius - normal.radius) * mix
+    const target = round ? roundBubble(p.x, p.y, editRadius) : { ...p, radius: editRadius }
+    const x = normal.x + (target.x - normal.x) * mix + 2.1 * jiggle * Math.sin(angle)
+    const y = normal.y + (target.y - normal.y) * mix + 1.5 * jiggle * Math.cos(angle)
+    let radius = normal.radius + (target.radius - normal.radius) * mix
+    if (round) {
+      // The delete badge extends beyond the icon during the edit transition.
+      const clearance = Math.max(0, roundDiameter / 2 - 2 - Math.hypot(x, y))
+      radius = Math.min(radius, clearance / (1 + 0.4 * mix))
+    }
     painted[index] = { x, y, radius }
+    if (radius < 0.1) return
     ctx.save()
     ctx.translate(x, y)
-    ctx.scale(0.95, 1)
+    ctx.scale(round ? 1 : 0.95, 1)
     ctx.rotate(0.055 * jiggle * Math.sin(angle))
     drawApp(ctx, order[index], 0, 0, radius, radius)
     ctx.globalAlpha = mix
@@ -196,9 +205,10 @@ export function makeMenuEditor(
       }
       for (let i = 0; i < order.length; i++) {
         const slot = painted[i] ?? { ...point(i), radius: 35 }
-        const dx = (p.x - slot.x) / 0.95,
+        if (slot.radius < 1) continue
+        const dx = (p.x - slot.x) / (round ? 1 : 0.95),
           dy = p.y - slot.y
-        if (Math.hypot(dx + (26 * slot.radius) / 35, dy + (26 * slot.radius) / 35) <= 14) {
+        if (Math.hypot(dx + (26 * slot.radius) / 35, dy + (26 * slot.radius) / 35) <= (round ? 14 * slot.radius / 35 : 14)) {
           held = i
           action = 'badge'
           return

@@ -1,6 +1,7 @@
 // Geometry and motion ported from ElenixOS eos_bubble_grid.c (Apache-2.0).
 // This TypeScript port uses floating-point texture coordinates and Canvas rendering.
 import * as T from 'three'
+import { roundBubble, roundCore, roundDiameter } from './round-grid'
 import atlasUrl from '../assets/watch-app-icons.png'
 import { makeMenuEditor } from './menu-editor'
 
@@ -32,7 +33,14 @@ function compact(value: number, core: number) {
   return value - Math.sign(value) * excess * 0.55 * Math.min(1, excess / 120)
 }
 
-function visual(x: number, y: number) {
+function visual(x: number, y: number, round: boolean) {
+  if (round) {
+    const distance = Math.hypot(x, y)
+    const rimWeight = 1 - T.MathUtils.smoothstep(distance / (roundDiameter / 2), 0.45, 1)
+    const magnification = 1 + 0.135 * Math.exp(-12 * (distance / (roundDiameter / 2)) ** 2) * rimWeight
+    const spread = 1 + 0.12 * Math.exp(-(distance ** 2) / (2 * 92 ** 2)) * rimWeight
+    return roundBubble(x * spread, y * spread, 40 * magnification)
+  }
   const dx = Math.abs(x),
     dy = Math.abs(y)
   let edge = dx > 70 && dy > 100 ? Math.hypot(dx - 70, dy - 100) - 50 : Math.max(dx - 120, dy - 150)
@@ -151,20 +159,22 @@ export function makeWatchDisplay() {
   let travelX = 0,
     travelY = 0
   let pressedIcon = -1
+  let round = false
+  let iconAspect = 0.95
   function positions() {
     const points = editor.order.map((_, i) =>
-      visual(grid[i].x + x, grid[i].row * 80 - halfHeight + y),
+      visual(grid[i].x + x, grid[i].row * 80 - halfHeight + y, round),
     )
     // Keep the larger bubbles' silhouettes. As a side bubble runs out of
     // space, its available radius falls continuously to zero.
     const bySize = [...points].sort((a, b) => b.radius - a.radius)
     for (let i = 1; i < bySize.length; i++) {
       const bubble = bySize[i]
-      if (Math.abs(bubble.x) <= 120) continue
+      if (round ? Math.hypot(bubble.x, bubble.y) <= roundCore : Math.abs(bubble.x) <= 120) continue
       for (let j = 0; j < i; j++) {
         const neighbor = bySize[j]
         if (neighbor.radius < 2) continue
-        const distance = Math.hypot((bubble.x - neighbor.x) / 0.95, bubble.y - neighbor.y)
+        const distance = Math.hypot((bubble.x - neighbor.x) / iconAspect, bubble.y - neighbor.y)
         bubble.radius = Math.max(0, Math.min(bubble.radius, distance - neighbor.radius - 2))
       }
     }
@@ -182,7 +192,9 @@ export function makeWatchDisplay() {
     const blend = immediate ? 1 : -Math.expm1(-seconds / 0.032)
     animating = false
     positions().forEach((point, i) => {
-      const hiddenAtEdge = Math.abs(point.x) > 120 || Math.abs(point.y) > 150
+      const hiddenAtEdge = round
+        ? Math.hypot(point.x, point.y) > roundCore
+        : Math.abs(point.x) > 120 || Math.abs(point.y) > 150
       const threshold = hiddenAtEdge ? 3 : 2
       // Fade out the last few pixels instead of removing a visible disk.
       point.radius *= T.MathUtils.smoothstep(point.radius, threshold - 0.5, threshold + 1)
@@ -210,11 +222,12 @@ export function makeWatchDisplay() {
           y += dy * pull
         }
       }
+      if (round) radius = Math.min(radius, Math.max(0, roundDiameter / 2 - 2 - Math.hypot(x, y)))
       normalPose[i] = { x, y, radius }
       if (radius < 0.1) return
       ctx.beginPath()
-      ctx.ellipse(x, y, radius * 0.95, radius, 0, 0, 2 * Math.PI)
-      drawApp(ctx, editor.order[i], x, y, radius * 0.95, radius)
+      ctx.ellipse(x, y, radius * iconAspect, radius, 0, 0, 2 * Math.PI)
+      drawApp(ctx, editor.order[i], x, y, radius * iconAspect, radius)
       if (i === pressedIcon && pressAmount > 0) {
         ctx.fillStyle = `rgb(0 0 0 / ${0.3 * pressAmount})`
         ctx.fill()
@@ -226,10 +239,12 @@ export function makeWatchDisplay() {
   draw(0, true)
   return {
     texture,
-    setRound(round: boolean) {
-      texture.repeat.set(round ? 1 : 0.95, round ? canvas.width / canvas.height : 1.005)
+    setRound(value: boolean) {
+      round = value
+      iconAspect = round ? 1 : 0.95
+      texture.repeat.set(round ? roundDiameter / canvas.width : 0.95, round ? roundDiameter / canvas.height : 1.005)
       editor.setRound(round)
-      animating = true
+      draw(0, true)
     },
     ready: ready.then(() => draw(0, true)),
     get editing() {
@@ -259,7 +274,7 @@ export function makeWatchDisplay() {
         if (
           bubble.radius > largest &&
           bubble.radius >= 2 &&
-          Math.hypot((px - bubble.x) / 0.95, py - bubble.y) <= bubble.radius
+          Math.hypot((px - bubble.x) / iconAspect, py - bubble.y) <= bubble.radius
         ) {
           largest = bubble.radius
           pressedIcon = i
