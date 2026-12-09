@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 630 269" role="img" aria-labelledby="title desc">
+<title id="title">Snap to the nearest occupied slot</title><desc id="desc">In a one-row example the grid offset is +58. The teal neighbor at −34 is closest to the center. The target offset is +92.</desc>
+<style>text{font-family:system-ui,sans-serif}@media(prefers-reduced-motion:no-preference){#s0{animation:settle 4s infinite}}
+@media(prefers-reduced-motion:no-preference){#s1{animation:settle 4s infinite}}
+@media(prefers-reduced-motion:no-preference){#s2{animation:settle 4s infinite}}
+@media(prefers-reduced-motion:no-preference){#s3{animation:settle 4s infinite}}
+@keyframes settle{0%,25%{transform:translateX(0)}30%{transform:translateX(27.4px)}35%{transform:translateX(38.5px)}42%{transform:translateX(44.3px)}60%,84%{transform:translateX(45.9px)}100%{transform:translateX(0)}}</style>
+<rect width="630" height="269" rx="18" fill="#101b29"/>
+<text x="24" y="36" font-size="24" fill="#eef5fb" text-anchor="start">Release between two slots</text><text x="24" y="65" font-size="17" fill="#b5c4d5" text-anchor="start">Logical centers on the middle row</text><path d="M68 147 L568 147" fill="none" stroke="#51677d" stroke-width="1.5"/><path d="M299 101 L299 192" fill="none" stroke="#51677d" stroke-width="1.5"/><text x="299" y="94" font-size="15" fill="#eef5fb" text-anchor="middle">Face center</text><g id="s0"><circle cx="128.9" cy="147" r="19" fill="#ab9cde"/></g><g id="s1"><circle cx="253.1" cy="147" r="19" fill="#56b9cb"/></g><g id="s2"><circle cx="377.3" cy="147" r="19" fill="#ffbf62"/></g><g id="s3"><circle cx="501.5" cy="147" r="19" fill="#ab9cde"/></g><text x="24" y="220" font-size="16" fill="#b5c4d5" text-anchor="start">At release: teal is 34 px left of center. Gold is 58 px right.</text><text x="24" y="246" font-size="16" fill="#b5c4d5" text-anchor="start">The grid moves 34 px right to center teal. The loop resets.</text>
+</svg>

@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 630 440" role="img" aria-labelledby="title desc">
+<title id="title">Three honeycomb rows bending around the focus</title><desc id="desc">An explanatory loop blends from equally sized logical slots to the actual rectangular browsing positions. The center stays fixed as its nearest neighbors move outward and outer bubbles compact.</desc>
+<style>text{font-family:system-ui,sans-serif}#b9{transform:translate(145.36px,131.78px) scale(4.02,4.23)}@media(prefers-reduced-motion:no-preference){#b9{animation:b9 5s infinite ease-in-out}}@keyframes b9{0%,15%,100%{transform:translate(145.26px,133.6px) scale(4.67,4.92)}45%,70%{transform:translate(145.36px,131.78px) scale(4.02,4.23)}}
+#b10{transform:translate(254.31px,126.46px) scale(4.84,5.09)}@media(prefers-reduced-motion:no-preference){#b10{animation:b10 5s infinite ease-in-out}}@keyframes b10{0%,15%,100%{transform:translate(258.42px,133.6px) scale(4.67,4.92)}45%,70%{transform:translate(254.31px,126.46px) scale(4.84,5.09)}}
+#b11{transform:translate(375.69px,126.46px) scale(4.84,5.09)}@media(prefers-reduced-motion:no-preference){#b11{animation:b11 5s infinite ease-in-out}}@keyframes b11{0%,15%,100%{transform:translate(371.58px,133.6px) scale(4.67,4.92)}45%,70%{transform:translate(375.69px,126.46px) scale(4.84,5.09)}}
+#b12{transform:translate(484.64px,131.78px) scale(4.02,4.23)}@media(prefers-reduced-motion:no-preference){#b12{animation:b12 5s infinite ease-in-out}}@keyframes b12{0%,15%,100%{transform:translate(484.74px,133.6px) scale(4.67,4.92)}45%,70%{transform:translate(484.64px,131.78px) scale(4.02,4.23)}}
+#b13{transform:translate(114.79px,232px) scale(2.33,2.45)}@media(prefers-reduced-motion:no-preference){#b13{animation:b13 5s infinite ease-in-out}}@keyframes b13{0%,15%,100%{transform:translate(88.68px,232px) scale(4.67,4.92)}45%,70%{transform:translate(114.79px,232px) scale(2.33,2.45)}}
+#b14{transform:translate(193.6px,232px) scale(4.73,4.98)}@media(prefers-reduced-motion:no-preference){#b14{animation:b14 5s infinite ease-in-out}}@keyframes b14{0%,15%,100%{transform:translate(201.84px,232px) scale(4.67,4.92)}45%,70%{transform:translate(193.6px,232px) scale(4.73,4.98)}}
+#b15{transform:translate(315px,232px) scale(5.3,5.58)}@media(prefers-reduced-motion:no-preference){#b15{animation:b15 5s infinite ease-in-out}}@keyframes b15{0%,15%,100%{transform:translate(315px,232px) scale(4.67,4.92)}45%,70%{transform:translate(315px,232px) scale(5.3,5.58)}}
+#b16{transform:translate(436.4px,232px) scale(4.73,4.98)}@media(prefers-reduced-motion:no-preference){#b16{animation:b16 5s infinite ease-in-out}}@keyframes b16{0%,15%,100%{transform:translate(428.16px,232px) scale(4.67,4.92)}45%,70%{transform:translate(436.4px,232px) scale(4.73,4.98)}}
+#b17{transform:translate(515.21px,232px) scale(2.33,2.45)}@media(prefers-reduced-motion:no-preference){#b17{animation:b17 5s infinite ease-in-out}}@keyframes b17{0%,15%,100%{transform:translate(541.32px,232px) scale(4.67,4.92)}45%,70%{transform:translate(515.21px,232px) scale(2.33,2.45)}}
+#b18{transform:translate(145.36px,332.22px) scale(4.02,4.23)}@media(prefers-reduced-motion:no-preference){#b18{animation:b18 5s infinite ease-in-out}}@keyframes b18{0%,15%,100%{transform:translate(145.26px,330.4px) scale(4.67,4.92)}45%,70%{transform:translate(145.36px,332.22px) scale(4.02,4.23)}}
+#b19{transform:translate(254.31px,337.54px) scale(4.84,5.09)}@media(prefers-reduced-motion:no-preference){#b19{animation:b19 5s infinite ease-in-out}}@keyframes b19{0%,15%,100%{transform:translate(258.42px,330.4px) scale(4.67,4.92)}45%,70%{transform:translate(254.31px,337.54px) scale(4.84,5.09)}}
+#b20{transform:translate(375.69px,337.54px) scale(4.84,5.09)}@media(prefers-reduced-motion:no-preference){#b20{animation:b20 5s infinite ease-in-out}}@keyframes b20{0%,15%,100%{transform:translate(371.58px,330.4px) scale(4.67,4.92)}45%,70%{transform:translate(375.69px,337.54px) scale(4.84,5.09)}}
+#b21{transform:translate(484.64px,332.22px) scale(4.02,4.23)}@media(prefers-reduced-motion:no-preference){#b21{animation:b21 5s infinite ease-in-out}}@keyframes b21{0%,15%,100%{transform:translate(484.74px,330.4px) scale(4.67,4.92)}45%,70%{transform:translate(484.64px,332.22px) scale(4.02,4.23)}}
+</style>
+<rect width="630" height="440" rx="18" fill="#101b29"/>
+<text x="24" y="35" font-size="24" fill="#eef5fb" text-anchor="start">How the rows bend around the focus</text><text x="24" y="63" font-size="16" fill="#b5c4d5" text-anchor="start">Three middle rows, from logical slots to their browsing poses</text><path d="M145.26 133.6 L145.36 131.78" fill="none" stroke="#51677d" stroke-width="1.5"/><path d="M258.42 133.6 L254.31 126.46" fill="none" stroke="#51677d" stroke-width="1.5"/><path d="M371.58 133.6 L375.69 126.46" fill="none" stroke="#51677d" stroke-width="1.5"/><path d="M484.74 133.6 L484.64 131.78" fill="none" stroke="#51677d" stroke-width="1.5"/><path d="M88.68 232 L114.79 232" fill="none" stroke="#51677d" stroke-width="1.5"/><path d="M201.84 232 L193.6 232" fill="none" stroke="#51677d" stroke-width="1.5"/><path d="M315 232 L315 232" fill="none" stroke="#51677d" stroke-width="1.5"/><path d="M428.16 232 L436.4 232" fill="none" stroke="#51677d" stroke-width="1.5"/><path d="M541.32 232 L515.21 232" fill="none" stroke="#51677d" stroke-width="1.5"/><path d="M145.26 330.4 L145.36 332.22" fill="none" stroke="#51677d" stroke-width="1.5"/><path d="M258.42 330.4 L254.31 337.54" fill="none" stroke="#51677d" stroke-width="1.5"/><path d="M371.58 330.4 L375.69 337.54" fill="none" stroke="#51677d" stroke-width="1.5"/><path d="M484.74 330.4 L484.64 332.22" fill="none" stroke="#51677d" stroke-width="1.5"/><circle id="b9" r="10" fill="#ab9cde"/>
+<circle id="b10" r="10" fill="#60bca1"/>
+<circle id="b11" r="10" fill="#81a7ef"/>
+<circle id="b12" r="10" fill="#56b9cb"/>
+<circle id="b13" r="10" fill="#ab9cde"/>
+<circle id="b14" r="10" fill="#60bca1"/>
+<circle id="b15" r="10" fill="#ffbf62"/>
+<circle id="b16" r="10" fill="#56b9cb"/>
+<circle id="b17" r="10" fill="#ab9cde"/>
+<circle id="b18" r="10" fill="#60bca1"/>
+<circle id="b19" r="10" fill="#81a7ef"/>
+<circle id="b20" r="10" fill="#56b9cb"/>
+<circle id="b21" r="10" fill="#ab9cde"/>
+<text x="24" y="416" font-size="16" fill="#b5c4d5" text-anchor="start">The gold center grows in place. Neighboring centers shift outward.</text>
+</svg>
