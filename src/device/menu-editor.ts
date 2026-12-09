@@ -84,6 +84,7 @@ export function makeMenuEditor(slots: Slot[]) {
     ctx.fill()
   }
   const painted: Bubble[] = []
+  const lift = slots.map(() => 0)
   function drawIcon(
     ctx: CanvasRenderingContext2D,
     index: number,
@@ -102,7 +103,8 @@ export function makeMenuEditor(slots: Slot[]) {
     const jiggle = reduced || floating ? 0 : mix * 0.25
     const x = normal.x + (p.x - normal.x) * mix + 2.1 * jiggle * Math.sin(angle)
     const y = normal.y + (p.y - normal.y) * mix + 1.5 * jiggle * Math.cos(angle)
-    const radius = normal.radius + ((floating ? 38 : 35) - normal.radius) * mix
+    const editRadius = 35 * (1 + 0.5 * lift[order[index]])
+    const radius = normal.radius + (editRadius - normal.radius) * mix
     painted[index] = { x, y, radius }
     ctx.save()
     ctx.translate(x, y)
@@ -203,6 +205,12 @@ export function makeMenuEditor(slots: Slot[]) {
       if (moving && Math.abs(pointer.y) > 188) scroll(Math.sign(pointer.y) * elapsed * 160)
       previewOrder()
       const decay = reduced ? 0 : Math.exp(-elapsed / 0.07)
+      // Track lift by icon ID so it follows the icon through slot changes and release.
+      for (const id of order) {
+        const target = Number(held >= 0 && action !== 'badge' && id === order[held])
+        lift[id] = target + (lift[id] - target) * decay
+        if (Math.abs(lift[id] - target) < 0.001) lift[id] = target
+      }
       for (const [id, shift] of shifts) {
         shift.x *= decay
         shift.y *= decay
