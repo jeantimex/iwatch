@@ -1,8 +1,10 @@
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { makeWatchDisplay } from './watch-display'
 
 const BEZEL_GASKET = new Set(['obj_15'])
-const OLED_DISPLAY = new Set(['obj_12', 'obj_42', 'obj_43'])
+const SCREEN_BEZEL = new Set(['obj_12', 'obj_43'])
+const OLED_SCREEN = new Set(['obj_42'])
 const BACK_GLASS = new Set(['obj_52', 'obj_54', 'obj_63'])
 const BACK_CERAMIC = new Set([
   'obj_10',
@@ -107,7 +109,7 @@ export function makeIwatch(initialCase: CaseFinish = 'natural', initialBand: Ban
     envMapIntensity: 1.35,
     depthWrite: false,
   })
-  const oled = new T.MeshPhysicalMaterial({
+  const oledBezel = new T.MeshPhysicalMaterial({
     color: 0x020305,
     metalness: 0,
     roughness: 0.04,
@@ -115,6 +117,18 @@ export function makeIwatch(initialCase: CaseFinish = 'natural', initialBand: Ban
     clearcoatRoughness: 0.03,
     ior: 1.77,
     envMapIntensity: 0.65,
+  })
+  const oledScreen = new T.MeshPhysicalMaterial({
+    color: 0x000000,
+    emissive: 0xffffff,
+    emissiveIntensity: 1.0,
+    metalness: 0,
+    roughness: 0.05,
+    clearcoat: 0.35,
+    clearcoatRoughness: 0.05,
+    ior: 1.77,
+    envMapIntensity: 0.18,
+    toneMapped: false,
   })
   const ceramicBack = new T.MeshPhysicalMaterial({
     color: 0x0e1014,
@@ -233,6 +247,10 @@ export function makeIwatch(initialCase: CaseFinish = 'natural', initialBand: Ban
   }
 
   const ready = loader.loadAsync(`${base}models/apple-watch-ultra-3.gltf`).then((gltf) => {
+    const displayTexture = makeWatchDisplay()
+    oledScreen.map = displayTexture
+    oledScreen.emissiveMap = displayTexture
+    oledScreen.needsUpdate = true
     const root = gltf.scene
 
     // Remove embedded camera nodes from the exported scene.
@@ -254,8 +272,10 @@ export function makeIwatch(initialCase: CaseFinish = 'natural', initialBand: Ban
         part.material = sapphireGlass
       } else if (BEZEL_GASKET.has(part.name)) {
         part.material = bezelGasket
-      } else if (OLED_DISPLAY.has(part.name)) {
-        part.material = oled
+      } else if (OLED_SCREEN.has(part.name)) {
+        part.material = oledScreen
+      } else if (SCREEN_BEZEL.has(part.name)) {
+        part.material = oledBezel
       } else if (BACK_CERAMIC.has(part.name)) {
         part.material = ceramicBack
       } else if (BACK_SENSOR_RINGS.has(part.name)) {
