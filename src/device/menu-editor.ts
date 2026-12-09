@@ -61,10 +61,23 @@ export function makeMenuEditor(slots: Slot[]) {
     const slot = slots[index]
     return { x: slot.x * 0.89, y: slot.row * 80 - offset - 185 }
   }
+  const buttons = [
+    { label: 'Delete App', action: 'confirm', top: 20 },
+    { label: 'Cancel', action: 'cancel', top: 120 },
+  ] as const
+  const buttonWidth = 348,
+    buttonHeight = 88
+  const clock = new Intl.DateTimeFormat(undefined, {
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: false,
+  })
+  let backdrop: HTMLCanvasElement | undefined
   function buttonAt(p: Point) {
-    if (Math.abs(p.x) > 143) return
-    if (p.y >= -5 && p.y <= 53) return 'confirm'
-    if (p.y >= 67 && p.y <= 125) return 'cancel'
+    return buttons.find(({ top }) => {
+      const dx = Math.max(0, Math.abs(p.x) - (buttonWidth - buttonHeight) / 2)
+      return Math.hypot(dx, p.y - top - buttonHeight / 2) <= buttonHeight / 2
+    })?.action
   }
   function clearGesture() {
     if (origin >= 0 && held !== origin) {
@@ -186,8 +199,10 @@ export function makeMenuEditor(slots: Slot[]) {
         scroll(0)
         persist()
       } else if (commit && action === 'cancel') pendingDelete = -1
-      else if (commit && action === 'badge') pendingDelete = held
-      else if (commit && moving && held >= 0) {
+      else if (commit && action === 'badge') {
+        pendingDelete = held
+        backdrop = undefined
+      } else if (commit && moving && held >= 0) {
         previewOrder()
         origin = -1
         persist()
@@ -216,6 +231,14 @@ export function makeMenuEditor(slots: Slot[]) {
         shift.y *= decay
         if (Math.hypot(shift.x, shift.y) < 0.05) shifts.delete(id)
       }
+      if (pendingDelete >= 0 && !backdrop) {
+        backdrop = document.createElement('canvas')
+        backdrop.width = ctx.canvas.width
+        backdrop.height = ctx.canvas.height
+        const blur = backdrop.getContext('2d')!
+        blur.filter = 'blur(23px)'
+        blur.drawImage(ctx.canvas, 0, 0)
+      }
       ctx.fillStyle = '#000'
       ctx.fillRect(-207, -252.5, 414, 505)
       if (pendingDelete < 0) {
@@ -225,19 +248,36 @@ export function makeMenuEditor(slots: Slot[]) {
         if (moving && held >= 0) drawIcon(ctx, held, reduced, mix, normal[held])
         return
       }
-      ctx.textAlign = 'center'
-      ctx.font = '600 27px system-ui'
+      ctx.save()
+      ctx.globalAlpha = 0.12
+      ctx.drawImage(backdrop!, -207, -252.5)
+      ctx.globalAlpha = 1
       ctx.fillStyle = '#fff'
-      ctx.fillText('Delete this icon?', 0, -47)
-      for (const [i, label] of ['Delete', 'Cancel'].entries()) {
-        const y = -5 + i * 72
-        ctx.fillStyle = i === 0 ? '#9f2031' : '#333'
+      ctx.textAlign = 'right'
+      ctx.font = '650 27px system-ui'
+      ctx.fillText(clock.format(new Date()), 153, -193)
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.font = '700 29px system-ui'
+      ctx.fillText('Are you sure you', 0, -105)
+      ctx.fillText('want to delete', 0, -70)
+      ctx.fillText(`?App ${order[pendingDelete] + 1}??`, 0, -35)
+      for (const { label, top, action: choice } of buttons) {
+        ctx.save()
         ctx.beginPath()
-        ctx.roundRect(-143, y, 286, 58, 29)
-        ctx.fill()
+        ctx.roundRect(-buttonWidth / 2, top, buttonWidth, buttonHeight, buttonHeight / 2)
+        ctx.clip()
+        ctx.fillStyle = '#353539'
+        ctx.fillRect(-buttonWidth / 2, top, buttonWidth, buttonHeight)
+        ctx.globalAlpha = action === choice ? 0.52 : 0.34
+        ctx.drawImage(backdrop!, -207, -252.5)
+        ctx.globalAlpha = 1
+        ctx.font = '650 30px system-ui'
         ctx.fillStyle = '#fff'
-        ctx.fillText(label, 0, y + 38)
+        ctx.fillText(label, 0, top + buttonHeight / 2)
+        ctx.restore()
       }
+      ctx.restore()
     },
   }
 }
