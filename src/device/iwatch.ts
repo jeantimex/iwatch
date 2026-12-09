@@ -1,6 +1,292 @@
 import * as T from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 
-export function makeIwatch() {
+const BEZEL_GASKET = new Set(['obj_15'])
+const OLED_DISPLAY = new Set(['obj_12', 'obj_42', 'obj_43'])
+const BACK_GLASS = new Set(['obj_52', 'obj_54', 'obj_63'])
+const BACK_CERAMIC = new Set([
+  'obj_10',
+  'obj_13',
+  'obj_22',
+  'obj_23',
+  'obj_24',
+  'obj_45',
+  'obj_46',
+  'obj_48',
+  'obj_58',
+  'obj_65',
+])
+const BACK_SENSOR_RINGS = new Set(['obj_53', 'obj_55', 'obj_56', 'obj_57', 'obj_59'])
+const BACK_ENGRAVING = new Set(['obj_47'])
+const BACK_SCREWS = new Set(['obj_61'])
+const ORANGE_ACCENTS = new Set(['obj_26', 'obj_34'])
+const BAND_SILICONE = new Set(['obj_94', 'obj_95'])
+
+export const caseFinishes = {
+  natural: { color: 0xb7aa98, roughness: 0.29, envMapIntensity: 1.05, screw: 0x767d87 },
+  black: { color: 0x22252a, roughness: 0.31, envMapIntensity: 0.95, screw: 0x2e3238 },
+  gold: { color: 0xc8a97e, roughness: 0.25, envMapIntensity: 1.08, screw: 0x8c7352 },
+  slate: { color: 0x535a64, roughness: 0.27, envMapIntensity: 1.02, screw: 0x3f454d },
+} as const
+
+export const bandColors = {
+  red: { color: 0xd6242c, sheen: 0xff6b70 },
+  orange: { color: 0xe5531a, sheen: 0xff8c5e },
+  black: { color: 0x1d2026, sheen: 0x454b57 },
+  navy: { color: 0x243b5e, sheen: 0x4f6c96 },
+  'ice-blue': { color: 0x7ea6c8, sheen: 0xb3d0e8 },
+  green: { color: 0x62b05a, sheen: 0x9ee695 },
+  yellow: { color: 0xe2ba22, sheen: 0xf5d866 },
+  white: { color: 0xdadbd7, sheen: 0xf2f3f0 },
+} as const
+
+export type CaseFinish = keyof typeof caseFinishes
+export type BandColor = keyof typeof bandColors
+
+function makeMicroGrainTexture(size = 256, repeat = 10) {
+  const canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = size
+  const ctx = canvas.getContext('2d')!
+  const image = ctx.createImageData(size, size)
+  const data = image.data
+  let seed = 1337
+  for (let i = 0; i < data.length; i += 4) {
+    seed = (seed * 16807) % 2147483647
+    const value = 112 + ((seed & 0xff) % 32)
+    data[i] = value
+    data[i + 1] = value
+    data[i + 2] = value
+    data[i + 3] = 255
+  }
+  ctx.putImageData(image, 0, 0)
+  const texture = new T.CanvasTexture(canvas)
+  texture.wrapS = T.RepeatWrapping
+  texture.wrapT = T.RepeatWrapping
+  texture.repeat.set(repeat, repeat)
+  return texture
+}
+
+export function makeIwatch(initialCase: CaseFinish = 'natural', initialBand: BandColor = 'red') {
   const model = new T.Group()
-  return { model }
+  const base = import.meta.env.BASE_URL
+  const loader = new GLTFLoader()
+
+  const titaniumGrain = makeMicroGrainTexture(256, 14)
+  const elastomerGrain = makeMicroGrainTexture(256, 8)
+
+  const initCase = caseFinishes[initialCase]
+  const initBand = bandColors[initialBand]
+
+  const titanium = new T.MeshPhysicalMaterial({
+    color: initCase.color,
+    metalness: 0.9,
+    roughness: initCase.roughness,
+    bumpMap: titaniumGrain,
+    bumpScale: 0.0022,
+    clearcoat: 0.08,
+    clearcoatRoughness: 0.35,
+    envMapIntensity: initCase.envMapIntensity,
+  })
+  const bezelGasket = new T.MeshStandardMaterial({
+    color: 0x14161a,
+    metalness: 0.08,
+    roughness: 0.58,
+    envMapIntensity: 0.5,
+  })
+  const sapphireGlass = new T.MeshPhysicalMaterial({
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0.14,
+    metalness: 0,
+    roughness: 0.03,
+    clearcoat: 1,
+    clearcoatRoughness: 0.03,
+    ior: 1.77,
+    reflectivity: 1,
+    envMapIntensity: 1.35,
+    depthWrite: false,
+  })
+  const oled = new T.MeshPhysicalMaterial({
+    color: 0x020305,
+    metalness: 0,
+    roughness: 0.04,
+    clearcoat: 1,
+    clearcoatRoughness: 0.03,
+    ior: 1.77,
+    envMapIntensity: 0.65,
+  })
+  const ceramicBack = new T.MeshPhysicalMaterial({
+    color: 0x0e1014,
+    metalness: 0.08,
+    roughness: 0.1,
+    clearcoat: 0.95,
+    clearcoatRoughness: 0.06,
+    envMapIntensity: 0.9,
+  })
+  const sensorRings = new T.MeshStandardMaterial({
+    color: 0x48505c,
+    metalness: 0.88,
+    roughness: 0.18,
+    envMapIntensity: 1.0,
+  })
+  const engraving = new T.MeshStandardMaterial({
+    color: 0x9aa2ae,
+    metalness: 0.65,
+    roughness: 0.32,
+  })
+  const screwMetal = new T.MeshStandardMaterial({
+    color: initCase.screw,
+    metalness: 0.94,
+    roughness: 0.2,
+    envMapIntensity: 1.0,
+  })
+  const orangeAccent = new T.MeshPhysicalMaterial({
+    color: 0xe04a16,
+    metalness: 0.18,
+    roughness: 0.28,
+    clearcoat: 0.25,
+    clearcoatRoughness: 0.3,
+    envMapIntensity: 0.8,
+  })
+  const bandSilicone = new T.MeshPhysicalMaterial({
+    color: initBand.color,
+    metalness: 0,
+    roughness: 0.62,
+    bumpMap: elastomerGrain,
+    bumpScale: 0.0025,
+    sheen: 0.32,
+    sheenRoughness: 0.72,
+    sheenColor: new T.Color(initBand.sheen),
+    envMapIntensity: 0.55,
+  })
+
+  const caseFrom = {
+    color: titanium.color.clone(),
+    screw: screwMetal.color.clone(),
+    roughness: titanium.roughness,
+    envMapIntensity: titanium.envMapIntensity,
+  }
+  const caseTo = {
+    color: titanium.color.clone(),
+    screw: screwMetal.color.clone(),
+    roughness: titanium.roughness,
+    envMapIntensity: titanium.envMapIntensity,
+  }
+  let caseProgress = 1
+
+  const bandFrom = {
+    color: bandSilicone.color.clone(),
+    sheen: bandSilicone.sheenColor.clone(),
+  }
+  const bandTo = {
+    color: bandSilicone.color.clone(),
+    sheen: bandSilicone.sheenColor.clone(),
+  }
+  let bandProgress = 1
+
+  function setCaseFinish(finish: CaseFinish) {
+    const spec = caseFinishes[finish]
+    caseFrom.color.copy(titanium.color)
+    caseFrom.screw.copy(screwMetal.color)
+    caseFrom.roughness = titanium.roughness
+    caseFrom.envMapIntensity = titanium.envMapIntensity
+    caseTo.color.setHex(spec.color)
+    caseTo.screw.setHex(spec.screw)
+    caseTo.roughness = spec.roughness
+    caseTo.envMapIntensity = spec.envMapIntensity
+    caseProgress = 0
+  }
+
+  function setBandColor(band: BandColor) {
+    const spec = bandColors[band]
+    bandFrom.color.copy(bandSilicone.color)
+    bandFrom.sheen.copy(bandSilicone.sheenColor)
+    bandTo.color.setHex(spec.color)
+    bandTo.sheen.setHex(spec.sheen)
+    bandProgress = 0
+  }
+
+  function updateAppearance(seconds: number, reducedMotion: boolean) {
+    let changed = false
+    if (caseProgress < 1) {
+      caseProgress = reducedMotion ? 1 : Math.min(1, caseProgress + seconds / 0.45)
+      const t = T.MathUtils.smootherstep(caseProgress, 0, 1)
+      titanium.color.lerpColors(caseFrom.color, caseTo.color, t)
+      screwMetal.color.lerpColors(caseFrom.screw, caseTo.screw, t)
+      titanium.roughness = T.MathUtils.lerp(caseFrom.roughness, caseTo.roughness, t)
+      titanium.envMapIntensity = T.MathUtils.lerp(
+        caseFrom.envMapIntensity,
+        caseTo.envMapIntensity,
+        t,
+      )
+      changed = true
+    }
+    if (bandProgress < 1) {
+      bandProgress = reducedMotion ? 1 : Math.min(1, bandProgress + seconds / 0.45)
+      const t = T.MathUtils.smootherstep(bandProgress, 0, 1)
+      bandSilicone.color.lerpColors(bandFrom.color, bandTo.color, t)
+      bandSilicone.sheenColor.lerpColors(bandFrom.sheen, bandTo.sheen, t)
+      changed = true
+    }
+    return changed
+  }
+
+  const ready = loader.loadAsync(`${base}models/apple-watch-ultra-3.gltf`).then((gltf) => {
+    const root = gltf.scene
+
+    // Remove embedded camera nodes from the exported scene.
+    for (const child of [...root.children]) {
+      if (child instanceof T.Camera) root.remove(child)
+    }
+
+    // The exported watch root (`obj_1`) is tilted 55° around X from its original
+    // flat (+Y up) orientation. Rotate +90° around X so the front face points
+    // straight toward the camera (+Z) with the Digital Crown on the right (+X).
+    const watchRoot = root.getObjectByName('obj_1')
+    if (watchRoot) {
+      watchRoot.rotation.set(Math.PI / 2, 0, 0)
+    }
+
+    root.traverse((part) => {
+      if (!(part instanceof T.Mesh)) return
+      if (BACK_GLASS.has(part.name)) {
+        part.material = sapphireGlass
+      } else if (BEZEL_GASKET.has(part.name)) {
+        part.material = bezelGasket
+      } else if (OLED_DISPLAY.has(part.name)) {
+        part.material = oled
+      } else if (BACK_CERAMIC.has(part.name)) {
+        part.material = ceramicBack
+      } else if (BACK_SENSOR_RINGS.has(part.name)) {
+        part.material = sensorRings
+      } else if (BACK_ENGRAVING.has(part.name)) {
+        part.material = engraving
+      } else if (BACK_SCREWS.has(part.name)) {
+        part.material = screwMetal
+      } else if (ORANGE_ACCENTS.has(part.name)) {
+        part.material = orangeAccent
+      } else if (BAND_SILICONE.has(part.name)) {
+        part.material = bandSilicone
+      } else {
+        part.material = titanium
+      }
+    })
+
+    // Normalize scale to ~10 cm height (matching the studio floor at y = -5.58)
+    // and center at the origin so orbit rotation pivots smoothly around the watch.
+    root.updateMatrixWorld(true)
+    const bounds = new T.Box3().setFromObject(root)
+    const size = bounds.getSize(new T.Vector3())
+    const center = bounds.getCenter(new T.Vector3())
+    const targetHeight = 10
+    const scale = size.y > 0 ? targetHeight / size.y : 1
+    root.scale.multiplyScalar(scale)
+    root.position.sub(center.multiplyScalar(scale))
+    root.updateMatrixWorld(true)
+
+    model.add(root)
+  })
+
+  return { model, ready, setCaseFinish, setBandColor, updateAppearance }
 }

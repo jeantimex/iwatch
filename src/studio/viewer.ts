@@ -1,5 +1,12 @@
 import * as T from 'three'
-import { makeIwatch } from '../device/iwatch'
+import {
+  bandColors,
+  caseFinishes,
+  makeIwatch,
+  type BandColor,
+  type CaseFinish,
+} from '../device/iwatch'
+import { readPreference, savePreference } from '../preferences'
 import { makeWaves } from '../waves/waves'
 import { addFloor } from './floor'
 import { makeFloorReflection } from './floor-reflection'
@@ -23,18 +30,43 @@ export function startViewer(
     camera = new T.PerspectiveCamera(32, 1, 0.1, 180)
   lightStudio(renderer, scene)
 
-  const device = makeIwatch()
+  const savedCase = readPreference('case')
+  const initialCase: CaseFinish =
+    savedCase && savedCase in caseFinishes ? (savedCase as CaseFinish) : 'natural'
+  const savedBand = readPreference('band')
+  const initialBand: BandColor =
+    savedBand && savedBand in bandColors ? (savedBand as BandColor) : 'red'
+
+  const device = makeIwatch(initialCase, initialBand)
   scene.add(device.model)
-  device.model.traverse((part) => {
-    if (
-      part instanceof T.Mesh &&
-      part.material instanceof T.MeshStandardMaterial &&
-      !part.material.transparent
-    ) {
-      part.castShadow = true
-      part.receiveShadow = true
+
+  const caseButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.swatch[data-case]'))
+  for (const button of caseButtons) {
+    const finish = button.dataset.case as CaseFinish
+    button.setAttribute('aria-pressed', String(finish === initialCase))
+    button.onclick = () => {
+      if (!(finish in caseFinishes)) return
+      device.setCaseFinish(finish)
+      savePreference('case', finish)
+      for (const option of caseButtons)
+        option.setAttribute('aria-pressed', String(option === button))
+      viewDirty = true
     }
-  })
+  }
+
+  const bandButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.swatch[data-band]'))
+  for (const button of bandButtons) {
+    const band = button.dataset.band as BandColor
+    button.setAttribute('aria-pressed', String(band === initialBand))
+    button.onclick = () => {
+      if (!(band in bandColors)) return
+      device.setBandColor(band)
+      savePreference('band', band)
+      for (const option of bandButtons)
+        option.setAttribute('aria-pressed', String(option === button))
+      viewDirty = true
+    }
+  }
 
   const floor = -5.58
   const reflection = makeFloorReflection(device.model)
@@ -46,6 +78,7 @@ export function startViewer(
 
   let revealed = false,
     atlasSettled = false,
+    modelReady = false,
     viewportReady = false
   const waves = makeWaves(() => {
     atlasSettled = true
@@ -57,10 +90,8 @@ export function startViewer(
   camera.position.set(0, 0, 24)
 
   const homeDistance = camera.position.z
-  const homeBounds = new T.Box3().setFromObject(device.model)
-  const fallbackSize = new T.Vector3(6.1, 10.4, 1.1)
-  const bodySize = homeBounds.isEmpty() ? fallbackSize : homeBounds.getSize(new T.Vector3())
-  const frontZ = homeBounds.isEmpty() ? 0.6 : homeBounds.max.z
+  const bodySize = new T.Vector3(6.1, 10.4, 1.1)
+  let frontZ = 0.6
 
   let viewDirty = true
   const motion = matchMedia('(prefers-reduced-motion: reduce)')
@@ -128,14 +159,14 @@ export function startViewer(
     if (document.hidden) return
     shadow.visible = camera.position.y > floor
     renderer.render(scene, camera)
-    // An atlas callback can arrive before layout. Reveal only after a correctly sized frame.
-    if (viewportReady && atlasSettled && !revealed) {
+    // An atlas or model callback can arrive before layout. Reveal only after a sized frame.
+    if (viewportReady && atlasSettled && modelReady && !revealed) {
       revealed = true
       onReady()
     }
   }
 
-  const observer = new ResizeObserver(() => {
+  function updateViewport() {
     const w = stage.clientWidth,
       h = stage.clientHeight
     if (!w || !h) return
@@ -155,7 +186,7 @@ export function startViewer(
       Math.max(1, h - topSpace - footerSpace - 2 * margin) / bodySize.y,
     )
     const scale = fittedScale * 0.855
-    const frontDistance = homeDistance - frontZ
+    const frontDistance = Math.max(1, homeDistance - frontZ)
     waves.viewportHeight.value = h
     waves.aspect.value = aspect
     camera.aspect = aspect
@@ -172,8 +203,41 @@ export function startViewer(
     renderer.setDrawingBufferSize(w, h, pixelRatio)
     viewportReady = true
     render()
-  })
+  }
+
+  const observer = new ResizeObserver(updateViewport)
   observer.observe(stage)
+
+  void device.ready
+    .then(() => {
+      device.model.traverse((part) => {
+        part.layers.enable(1)
+        if (part instanceof T.Mesh) {
+          const mats = Array.isArray(part.material) ? part.material : [part.material]
+          const opaque = mats.every((m) => !m.transparent)
+          if (opaque) {
+            part.castShadow = true
+            part.receiveShadow = true
+          }
+        }
+      })
+      const bounds = new T.Box3().setFromObject(device.model)
+      if (!bounds.isEmpty()) {
+        bounds.getSize(bodySize)
+        frontZ = bounds.max.z
+      }
+      renderer.shadowMap.needsUpdate = true
+      reflection.invalidate()
+      modelReady = true
+      viewDirty = true
+      updateViewport()
+    })
+    .catch((error) => {
+      console.error('Failed to load iWatch model', error)
+      modelReady = true
+      viewDirty = true
+      render()
+    })
 
   const waveSpeed = 0.35
   // The slow ribbons need fewer frames than direct manipulation. Track their
@@ -187,6 +251,10 @@ export function startViewer(
   function animate(now: number) {
     const elapsed = Math.min((now - lastFrame) / 1000, 0.05)
     lastFrame = now
+    if (device.updateAppearance(elapsed, motion.matches)) {
+      reflection.invalidate()
+      viewDirty = true
+    }
     orbit.update(now, elapsed)
     const target = isDark() ? 1 : 0
     const fading = waves.theme.value !== target

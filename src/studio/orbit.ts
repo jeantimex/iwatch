@@ -27,9 +27,6 @@ export function bindOrbit(
   const lastTarget = new T.Vector3(),
     panDelta = new T.Vector3()
   const footprint = new T.Matrix4()
-  const sx = Math.max(bodySize.x, 0.1)
-  const sy = Math.max(bodySize.y, 0.1)
-  const sz = Math.max(bodySize.z, 0.1)
   controls.addEventListener('change', () => {
     model.quaternion.copy(gestureCamera.quaternion).invert()
     panDelta.subVectors(controls.target, lastTarget).applyQuaternion(model.quaternion)
@@ -38,6 +35,9 @@ export function bindOrbit(
     camera.position.y += panDelta.y
     camera.position.z = controls.getDistance()
     // Project the casing's three dimensions onto the two ground axes.
+    const sx = Math.max(bodySize.x, 0.1)
+    const sy = Math.max(bodySize.y, 0.1)
+    const sz = Math.max(bodySize.z, 0.1)
     const m = footprint.makeRotationFromQuaternion(model.quaternion).elements
     shadow.scale.set(
       Math.hypot(sx * m[0], sy * m[4], sz * m[8]) / sx,

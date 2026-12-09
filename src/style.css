@@ -136,18 +136,41 @@ h1 {
   margin: 0 4px;
   color: #9aa6b0;
 }
-.finish {
+.finish-rows {
   display: flex;
+  flex-direction: column;
   gap: 10px;
   margin-top: 16px;
+}
+.finish-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.finish-label {
+  min-width: 34px;
+  font-size: 11px;
+  font-weight: 550;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #6b7986;
+  transition: color 0.8s ease;
+}
+[data-theme='dark'] .finish-label {
+  color: #9cb0cb;
+}
+.finish {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
 }
 .swatch {
   /* These colors identify physical finishes, including in forced-color mode. */
   color-scheme: only light;
   forced-color-adjust: none;
   appearance: none;
-  width: 25px;
-  height: 25px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: 2px solid #f5f8fb;
   border-radius: 50%;
@@ -155,8 +178,47 @@ h1 {
   box-shadow: 0 0 0 1px #afbac3;
   cursor: pointer;
 }
+.swatch[data-case='natural'] {
+  background: #c7bca9 linear-gradient(135deg, #e7dfd1, #c2b6a3 55%, #8d8271);
+}
+.swatch[data-case='black'] {
+  background: #232529 linear-gradient(135deg, #565a61, #26282d 55%, #111316);
+}
+.swatch[data-case='gold'] {
+  background: #c8a97e linear-gradient(135deg, #f0dcb8, #caa878 55%, #8a6c42);
+}
+.swatch[data-case='slate'] {
+  background: #535a64 linear-gradient(135deg, #86909e, #555d68 55%, #2f353d);
+}
+.swatch[data-band='red'] {
+  background: #d6242c linear-gradient(135deg, #f75c63, #d6242c 56%, #8e1319);
+}
+.swatch[data-band='orange'] {
+  background: #e5531a linear-gradient(135deg, #ff8552, #e5531a 56%, #a3330a);
+}
+.swatch[data-band='black'] {
+  background: #1d2026 linear-gradient(135deg, #4b5059, #1f2329 56%, #0c0e12);
+}
+.swatch[data-band='navy'] {
+  background: #243b5e linear-gradient(135deg, #4d6c99, #243b5e 56%, #132138);
+}
+.swatch[data-band='ice-blue'] {
+  background: #7ea6c8 linear-gradient(135deg, #b5d3ec, #7ea6c8 56%, #4c7091);
+}
+.swatch[data-band='green'] {
+  background: #62b05a linear-gradient(135deg, #98dc90, #62b05a 56%, #3c7a36);
+}
+.swatch[data-band='yellow'] {
+  background: #e2ba22 linear-gradient(135deg, #fae078, #e2ba22 56%, #9f7e0b);
+}
+.swatch[data-band='white'] {
+  background: #e4e5e1 linear-gradient(135deg, #ffffff, #e6e7e3 56%, #bfc2bc);
+}
 .swatch[aria-pressed='true'] {
   box-shadow: 0 0 0 2px #506781;
+}
+[data-theme='dark'] .swatch[aria-pressed='true'] {
+  box-shadow: 0 0 0 2px #a6c4ea;
 }
 .swatch:focus-visible,
 canvas:focus-visible {
@@ -180,8 +242,9 @@ canvas:focus-visible {
     font-size: clamp(34px, 7vw, 48px);
     margin-bottom: 3px;
   }
-  .finish {
-    margin-top: 9px;
+  .finish-rows {
+    gap: 8px;
+    margin-top: 10px;
   }
 }
 @media (orientation: landscape) and (max-height: 500px) {
@@ -192,7 +255,8 @@ canvas:focus-visible {
   .caption h1 {
     font-size: 34px;
   }
-  .finish {
+  .finish-rows {
+    gap: 8px;
     margin-top: 10px;
   }
 }
