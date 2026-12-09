@@ -153,6 +153,7 @@ export function startViewer(
     const startX = event.clientX, startY = event.clientY
     let moved = false
     const last = hit.uv.clone()
+    device.display.press(last)
     const point = new T.Vector3()
     const uv = new T.Vector2()
     faceDrag = {

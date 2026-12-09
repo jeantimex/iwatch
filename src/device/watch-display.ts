@@ -86,6 +86,11 @@ export function makeWatchDisplay() {
   let x = 0,
     y = 0
   let dragging = false
+  let pressAmount = 0,
+    pressTarget = 0
+  let travelX = 0,
+    travelY = 0
+  let pressedIcon = -1
   function positions() {
     const points = grid.map((node) => visual(node.x + x, node.row * 80 - halfHeight + y))
     // Keep the larger bubbles' silhouettes. As a side bubble runs out of
@@ -133,13 +138,30 @@ export function makeWatchDisplay() {
           animating = true
         }
       }
-      const { x, y, radius } = bubble
+    })
+    const focus = displayed[pressedIcon]
+    displayed.forEach((bubble, i) => {
+      let { x, y, radius } = bubble
+      if (i === pressedIcon) radius *= 1 - 0.08 * pressAmount
+      else if (focus && pressAmount > 0) {
+        const dx = focus.x - x,
+          dy = focus.y - y
+        const distance = Math.hypot(dx, dy)
+        if (distance > 0 && distance < 140) {
+          const pull = (8 * (1 - distance / 140) * pressAmount) / distance
+          x += dx * pull
+          y += dy * pull
+        }
+      }
       if (radius < 0.1) return
       ctx.beginPath()
       ctx.ellipse(x, y, radius * 0.95, radius, 0, 0, 2 * Math.PI)
       ctx.fillStyle = grid[i].color
       ctx.fill()
-
+      if (i === pressedIcon && pressAmount > 0) {
+        ctx.fillStyle = `rgb(0 0 0 / ${0.3 * pressAmount})`
+        ctx.fill()
+      }
     })
     texture.needsUpdate = true
   }
@@ -147,15 +169,39 @@ export function makeWatchDisplay() {
   draw(0, true)
   return {
     texture,
+    press(uv: T.Vector2) {
+      const px = (uv.x - 0.5) * texture.repeat.x * canvas.width
+      const py = (uv.y - 0.5) * texture.repeat.y * canvas.height
+      pressedIcon = -1
+      let largest = 0
+      displayed.forEach((bubble, i) => {
+        if (
+          bubble.radius > largest &&
+          bubble.radius >= 2 &&
+          Math.hypot((px - bubble.x) / 0.95, py - bubble.y) <= bubble.radius
+        ) {
+          largest = bubble.radius
+          pressedIcon = i
+        }
+      })
+      travelX = travelY = 0
+      pressTarget = Number(pressedIcon >= 0)
+      animating = true
+    },
     pan(du: number, dv: number) {
       const dx = du * texture.repeat.x * canvas.width
       const dy = dv * texture.repeat.y * canvas.height
+      travelX += dx
+      travelY += dy
+      if (Math.max(Math.abs(travelX), Math.abs(travelY)) > 12) pressTarget = 0
       dragging = true
       x = drag(x + dx, horizontalExtent)
       y = drag(y + dy, halfHeight)
       animating = true
     },
     release() {
+      pressTarget = 0
+      animating = true
       if (!dragging) return
       // Choose both axes from one occupied honeycomb slot, including partial rows.
       const distance = (node: (typeof grid)[number]) =>
@@ -168,7 +214,13 @@ export function makeWatchDisplay() {
     },
     update(seconds: number, reducedMotion: boolean) {
       const moving = !dragging && (x !== goalX || y !== goalY)
-      if (!moving && !animating) return false
+      if (!moving && !animating && pressAmount === pressTarget) return false
+      // Match the widget's 22% attack and 18% release per 16 ms tick.
+      const decay = pressTarget > pressAmount ? 0.78 : 0.82
+      pressAmount = reducedMotion
+        ? pressTarget
+        : pressTarget + (pressAmount - pressTarget) * Math.pow(decay, seconds / 0.016)
+      if (Math.abs(pressTarget - pressAmount) < 1 / 256) pressAmount = pressTarget
       const ease = reducedMotion ? 1 : -Math.expm1(-seconds / 0.085)
       if (moving) {
         x += (goalX - x) * ease
