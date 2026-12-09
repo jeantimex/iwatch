@@ -16,33 +16,12 @@ const grid = rows.flatMap((colors, row) =>
   colors.map((color, column) => ({ color, row, x: (column - (colors.length - 1) / 2) * 92 })),
 )
 const halfHeight = (grid[grid.length - 1].row * 80) / 2
-const horizontal = { extent: Math.max(...grid.map((node) => Math.abs(node.x))), step: 46 }
-const vertical = { extent: halfHeight, step: 78 }
-type Axis = typeof horizontal
+const horizontalExtent = Math.max(...grid.map((node) => Math.abs(node.x)))
 
-function snap(offset: number, { extent, step }: Axis) {
-  return clamp(Math.sign(offset) * Math.round(Math.abs(offset) / step) * step, -extent, extent)
-}
-
-function drag(offset: number, axis: Axis) {
-  const limit = axis.extent + Math.min(180, 48 + 0.7 * axis.extent)
+function drag(offset: number, extent: number) {
+  const limit = extent + Math.min(180, 48 + 0.7 * extent)
   const excess = Math.abs(offset) - limit
-  if (excess > 0) return Math.sign(offset) * (limit + excess / (1 + excess / 20))
-  const correction = snap(offset, axis) - offset
-  return Math.abs(correction) <= 118 ? offset + correction * 0.02 : offset
-}
-
-function settle(offset: number, velocity: number, goal: number): [number, number] {
-  velocity *= 0.92
-  offset += velocity
-  const correction = goal - offset
-  if (correction) {
-    const far = Math.abs(correction) > 118
-    velocity = velocity * 0.1 + correction * (far ? 0.22 : 0.04)
-    offset += correction * (far ? 0.165 : 0.04)
-    if (Math.abs(correction) < 0.6 && Math.abs(velocity) < 0.35) return [goal, 0]
-  }
-  return [offset, Math.abs(velocity) < 0.05 ? 0 : velocity]
+  return excess > 0 ? Math.sign(offset) * (limit + excess / (1 + excess / 20)) : offset
 }
 
 function compact(value: number, core: number) {
@@ -53,10 +32,9 @@ function compact(value: number, core: number) {
 function visual(x: number, y: number) {
   const dx = Math.abs(x),
     dy = Math.abs(y)
-  let edge = 0
-  if (dx > 120 || dy > 150) {
-    edge = dx > 70 && dy > 100 ? Math.hypot(dx - 70, dy - 100) - 50 : Math.max(dx - 120, dy - 150)
-  }
+  let edge = dx > 70 && dy > 100 ? Math.hypot(dx - 70, dy - 100) - 50 : Math.max(dx - 120, dy - 150)
+  // Ease through the core boundary where the corner distance first takes effect.
+  edge = Math.max(0, edge) * T.MathUtils.smoothstep(Math.max(dx - 120, dy - 150), -8, 0)
   const fringe = clamp(edge / 120, 0, 1)
   x = compact(x, 120)
   y = compact(y, 150)
@@ -106,16 +84,8 @@ export function makeWatchDisplay() {
   let goalX = 0,
     goalY = 0
   let x = 0,
-    y = 0,
-    vx = 0,
-    vy = 0,
-    accumulated = 0
-  let down = false,
-    pressed = -1,
-    progress = 0,
-    target = 0
-  let travelX = 0,
-    travelY = 0
+    y = 0
+  let dragging = false
   function positions() {
     const points = grid.map((node) => visual(node.x + x, node.row * 80 - halfHeight + y))
     // Keep the larger bubbles' silhouettes. As a side bubble runs out of
@@ -133,106 +103,81 @@ export function makeWatchDisplay() {
     }
     return points
   }
-  function draw() {
+  // Display geometry is independent of pointer event frequency. A short
+  // time-based filter also eases clearance changes as neighboring bubbles pass.
+  const displayed = positions()
+  let animating = true
+  function draw(seconds: number, immediate = false) {
     ctx.fillStyle = '#000'
     ctx.fillRect(-207, -252.5, 414, 505)
-    const points = positions()
-    points.forEach(({ x, y, radius: layoutRadius }, i) => {
-      const radius = Math.floor(layoutRadius)
-      if (radius < 2 || (radius === 2 && (Math.abs(x) > 120 || Math.abs(y) > 150))) return
+    const blend = immediate ? 1 : -Math.expm1(-seconds / 0.032)
+    const resting = !dragging && x === goalX && y === goalY
+    animating = false
+    positions().forEach((point, i) => {
+      const hiddenAtEdge = Math.abs(point.x) > 120 || Math.abs(point.y) > 150
+      const threshold = hiddenAtEdge ? 3 : 2
+      // Fade out the last few pixels instead of removing a visible disk.
+      if (resting) {
+        point.x = Math.round(point.x)
+        point.y = Math.round(point.y)
+        point.radius = point.radius < threshold ? 0 : Math.floor(point.radius)
+      } else {
+        point.radius *= T.MathUtils.smoothstep(point.radius, threshold - 0.5, threshold + 1)
+      }
+      const bubble = displayed[i]
+      for (const key of ['x', 'y', 'radius'] as const) {
+        const delta = point[key] - bubble[key]
+        if (Math.abs(delta) < 0.015 || immediate) bubble[key] = point[key]
+        else {
+          bubble[key] += delta * blend
+          animating = true
+        }
+      }
+      const { x, y, radius } = bubble
+      if (radius < 0.1) return
       ctx.beginPath()
-      ctx.ellipse(Math.round(x), Math.round(y), radius * 0.95, radius, 0, 0, 2 * Math.PI)
+      ctx.ellipse(x, y, radius * 0.95, radius, 0, 0, 2 * Math.PI)
       ctx.fillStyle = grid[i].color
       ctx.fill()
-      if (i === pressed && progress > 0) {
-        ctx.fillStyle = `rgb(0 0 0 / ${0.3 * progress})`
-        ctx.fill()
-      }
+
     })
     texture.needsUpdate = true
   }
 
-  function tick() {
-    progress += (target - progress) * (target > progress ? 0.22 : 0.18)
-    if (Math.abs(target - progress) < 1 / 256) progress = target
-    if (!down && progress === 0) pressed = -1
-    if (down) return
-    ;[x, vx] = settle(x, vx, goalX)
-    ;[y, vy] = settle(y, vy, goalY)
-  }
-
-  draw()
+  draw(0, true)
   return {
     texture,
-    press(uv: T.Vector2) {
-      down = true
-      vx = vy = travelX = travelY = 0
-      const px = (uv.x - 0.5) * texture.repeat.x * canvas.width
-      const py = (uv.y - 0.5) * texture.repeat.y * canvas.height
-      let best = 0
-      pressed = -1
-      positions().forEach(({ x, y, radius }, i) => {
-        if (radius >= 2 && radius > best && Math.hypot((px - x) / 0.95, py - y) <= radius) {
-          pressed = i
-          best = radius
-        }
-      })
-      target = Number(pressed >= 0)
-    },
     pan(du: number, dv: number) {
       const dx = du * texture.repeat.x * canvas.width
       const dy = dv * texture.repeat.y * canvas.height
-      travelX += dx
-      travelY += dy
-      if (Math.max(Math.abs(travelX), Math.abs(travelY)) > 12) target = 0
-      vx = dx
-      vy = dy
-      x = drag(x + dx, horizontal)
-      y = drag(y + dy, vertical)
-      draw()
+      dragging = true
+      x = drag(x + dx, horizontalExtent)
+      y = drag(y + dy, halfHeight)
+      animating = true
     },
-    release(allowTap: boolean) {
-      if (!down) return
-      const tapped = allowTap && target > 0 && pressed >= 0
+    release() {
+      if (!dragging) return
       // Choose both axes from one occupied honeycomb slot, including partial rows.
       const distance = (node: (typeof grid)[number]) =>
         Math.hypot(node.x + x, node.row * 80 - halfHeight + y)
-      const node = tapped
-        ? grid[pressed]
-        : grid.reduce((a, b) => (distance(a) <= distance(b) ? a : b))
+      const node = grid.reduce((a, b) => (distance(a) <= distance(b) ? a : b))
       goalX = -node.x
       goalY = halfHeight - node.row * 80
-      if (tapped) vx = vy = 0
-      down = false
-      target = 0
+      animating = true
+      dragging = false
     },
     update(seconds: number, reducedMotion: boolean) {
-      const moving = !down && (x !== goalX || y !== goalY || vx !== 0 || vy !== 0)
-      if (!moving && progress === target) return false
-      if (reducedMotion) {
-        progress = target
-        if (!down) {
-          vx = vy = 0
-          x = goalX
-          y = goalY
-        }
-      } else {
-        accumulated += seconds
-        if (accumulated < 0.016) return false
-        while (accumulated >= 0.016) {
-          tick()
-          accumulated -= 0.016
-        }
+      const moving = !dragging && (x !== goalX || y !== goalY)
+      if (!moving && !animating) return false
+      const ease = reducedMotion ? 1 : -Math.expm1(-seconds / 0.085)
+      if (moving) {
+        x += (goalX - x) * ease
+        y += (goalY - y) * ease
+        if (Math.abs(goalX - x) < 0.015) x = goalX
+        if (Math.abs(goalY - y) < 0.015) y = goalY
       }
-      draw()
+      draw(seconds, reducedMotion)
       return true
-    },
-    reset() {
-      x = goalX = vx = vy = progress = target = accumulated = 0
-      y = goalY = 0
-      down = false
-      pressed = -1
-      draw()
     },
   }
 }

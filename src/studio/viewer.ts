@@ -150,13 +150,19 @@ export function startViewer(
     const [ua, ub, uc] = indices.map(i => new T.Vector2().fromBufferAttribute(mesh.geometry.attributes.uv, i))
     // Extend the touched triangle's UV plane so a captured drag can cross the bezel.
     const plane = new T.Plane().setFromCoplanarPoints(a, b, c)
-    device.display.press(hit.uv)
+    const startX = event.clientX, startY = event.clientY
+    let moved = false
     const last = hit.uv.clone()
     const point = new T.Vector3()
     const uv = new T.Vector2()
     faceDrag = {
       id: event.pointerId,
       move(e) {
+        if (!moved) {
+          if (Math.hypot(e.clientX - startX, e.clientY - startY) <= 6) return
+          moved = true
+          orbit.stop()
+        }
         aimAtPointer(e)
         if (!ray.ray.intersectPlane(plane, point)) return
         if (!T.Triangle.getInterpolation(point, a, b, c, ua, ub, uc, uv)) return
@@ -166,7 +172,6 @@ export function startViewer(
         viewDirty = true
       },
     }
-    orbit.stop()
     tap = false
     canvas.setPointerCapture(event.pointerId)
     event.stopImmediatePropagation()
@@ -177,16 +182,11 @@ export function startViewer(
   const endFaceDrag = (e: PointerEvent) => {
     if (faceDrag?.id !== e.pointerId) return
     faceDrag = undefined
-    device.display.release(e.type === 'pointerup')
+    device.display.release()
   }
   canvas.addEventListener('pointerup', endFaceDrag)
   canvas.addEventListener('pointercancel', endFaceDrag)
   canvas.addEventListener('lostpointercapture', endFaceDrag)
-  document.getElementById('reset-view')!.addEventListener('click', () => {
-    device.display.reset()
-    reflection.invalidate()
-    viewDirty = true
-  })
   canvas.addEventListener('pointerdown', (e) => {
     tap = e.isPrimary && e.button === 0
     press.set(e.clientX, e.clientY)
