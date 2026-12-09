@@ -1,4 +1,4 @@
-# iWatch Studio
+# iWatch 3D
 
 Explore an interactive 3D Apple Watch Ultra 3 built with Three.js and TypeScript. Drag the case to rotate the watch, or drag the display to scroll through the app grid. Hold an icon to rearrange the menu, then click the Digital Crown to finish. [Open the live demo](https://jeantimex.github.io/iwatch/)
 
