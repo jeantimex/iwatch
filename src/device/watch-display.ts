@@ -175,7 +175,7 @@ export function makeWatchDisplay() {
       for (let j = 0; j < i; j++) {
         const neighbor = bySize[j]
         if (neighbor.radius < 2) continue
-        const distance = Math.hypot((bubble.x - neighbor.x) / iconAspect, bubble.y - neighbor.y)
+        const distance = Math.hypot((bubble.x - neighbor.x) / (round ? 1 : 0.95), bubble.y - neighbor.y)
         bubble.radius = Math.max(0, Math.min(bubble.radius, distance - neighbor.radius - 2))
       }
     }
@@ -217,7 +217,6 @@ export function makeWatchDisplay() {
         }
       }
     })
-    if (shapeMix === 1) shapeTransition = undefined
     const focus = displayed[pressedIcon]
     displayed.forEach((bubble, i) => {
       let { x, y, radius } = bubble
@@ -232,7 +231,15 @@ export function makeWatchDisplay() {
           y += dy * pull
         }
       }
-      if (round) radius = Math.min(radius, Math.max(0, roundDiameter / 2 - 2 - Math.hypot(x, y)))
+      if (round) {
+        const rim = roundDiameter / 2 - 2
+        const from = shapeTransition?.from[i]
+        // A rectangular corner icon can start outside the final circle. Ease its
+        // clearance with the case so the first frame keeps its painted radius.
+        const startRim = from ? Math.max(rim, Math.hypot(from.x, from.y) + from.radius) : rim
+        const clearance = T.MathUtils.lerp(startRim, rim, shapeMix) - Math.hypot(x, y)
+        radius = Math.min(radius, Math.max(0, clearance))
+      }
       normalPose[i] = { x, y, radius }
       if (radius < 0.1) return
       ctx.beginPath()
@@ -243,6 +250,7 @@ export function makeWatchDisplay() {
         ctx.fill()
       }
     })
+    if (shapeMix === 1) shapeTransition = undefined
     texture.needsUpdate = true
   }
 

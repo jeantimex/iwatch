@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { shapeTransitionSeconds } from './round-grid'
+import { makeDigitalCrown } from './digital-crown'
 import { makeWatchDisplay } from './watch-display'
 
 const BEZEL_GASKET = new Set(['obj_15'])
@@ -353,7 +354,7 @@ export function makeIwatch(initialCase: CaseFinish = 'natural', initialBand: Ban
       pose(T.MathUtils.lerp(start, target, mix))
       return true
     }
-    return { root, bounds: bounds.applyMatrix4(root.matrixWorld), setShape }
+    return { root, bounds: bounds.applyMatrix4(root.matrixWorld), setShape, crown: makeDigitalCrown(root) }
   }
 
   let pending: ReturnType<typeof loadModel> | undefined

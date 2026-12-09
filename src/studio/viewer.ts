@@ -137,15 +137,20 @@ export function startViewer(
   }
 
   const crownMeshes = new Set(['obj_34', 'obj_35', 'obj_36', 'obj_37', 'obj_38', 'obj_39', 'obj_40'])
-  let crownGesture: { id: number; start: number; last: number; turned: boolean } | undefined
+  let crown: Awaited<ReturnType<typeof device.getModel>>['crown'] | undefined
+  function turnCrown(pixels: number) {
+    crown?.turn(pixels)
+    if (device.display.editing) device.display.scrollEditor(pixels)
+  }
+  let crownGesture: { id: number; downAt: number; startX: number; startY: number; last: number; turned: boolean } | undefined
   canvas.addEventListener('wheel', (e) => {
-    if (!device.display.editing) return
     aimAtPointer(e)
     const hit = ray.intersectObject(device.model)[0]
-    if (!hit || !(crownMeshes.has(hit.object.name) || hit.object.name === 'obj_42')) return
+    if (!hit || !(crownMeshes.has(hit.object.name) || (device.display.editing && hit.object.name === 'obj_42'))) return
     e.preventDefault()
     e.stopImmediatePropagation()
-    device.display.scrollEditor(e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 505 : 1))
+    if (crownGesture && e.deltaY !== 0) crownGesture.turned = true
+    turnCrown(e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 505 : 1))
   }, { capture: true, passive: false })
   canvas.addEventListener('pointerdown', (event) => {
     if (faceDrag || crownGesture) {
@@ -155,8 +160,11 @@ export function startViewer(
     if (!event.isPrimary || event.button !== 0) return
     aimAtPointer(event)
     const hit = ray.intersectObject(device.model)[0]
-    if (device.display.editing && hit && crownMeshes.has(hit.object.name)) {
-      crownGesture = { id: event.pointerId, start: event.clientY, last: event.clientY, turned: false }
+    if (hit && crownMeshes.has(hit.object.name)) {
+      crownGesture = {
+        id: event.pointerId, downAt: event.timeStamp,
+        startX: event.clientX, startY: event.clientY, last: event.clientY, turned: false,
+      }
       orbit.stop()
       tap = false
       canvas.setPointerCapture(event.pointerId)
@@ -199,9 +207,11 @@ export function startViewer(
   }, true)
   canvas.addEventListener('pointermove', (e) => {
     if (crownGesture?.id === e.pointerId) {
-      if (Math.abs(e.clientY - crownGesture.start) > 4) crownGesture.turned = true
+      if (!crownGesture.turned && Math.hypot(e.clientX - crownGesture.startX, e.clientY - crownGesture.startY) > 4) {
+        crownGesture.turned = true
+      }
       if (crownGesture.turned) {
-        device.display.scrollEditor(2 * (e.clientY - crownGesture.last))
+        turnCrown(2 * (e.clientY - crownGesture.last))
         crownGesture.last = e.clientY
       }
     }
@@ -209,7 +219,11 @@ export function startViewer(
   })
   const endFaceDrag = (e: PointerEvent) => {
     if (crownGesture?.id === e.pointerId) {
-      if (e.type === 'pointerup' && !crownGesture.turned) {
+      const click = e.type === 'pointerup' && !crownGesture.turned &&
+        e.timeStamp - crownGesture.downAt <= 300 &&
+        Math.hypot(e.clientX - crownGesture.startX, e.clientY - crownGesture.startY) <= 4
+      if (click) crown?.click()
+      if (click && device.display.editing) {
         device.display.finishEditing()
         reflection.invalidate()
         viewDirty = true
@@ -318,6 +332,7 @@ export function startViewer(
       if (activeShape !== shape) {
         faceDrag = undefined
         crownGesture = undefined
+        crown = asset.crown
         device.display.release(false)
         asset.setShape(shape, activeShape !== undefined && !motion.matches)
         if (!activeShape) device.model.add(asset.root)
@@ -377,9 +392,10 @@ export function startViewer(
     const elapsed = Math.min((now - lastFrame) / 1000, 0.05)
     lastFrame = now
     const shapeChanged = device.updateShape(elapsed, motion.matches)
-    if (shapeChanged) renderer.shadowMap.needsUpdate = true
+    const crownChanged = crown?.update(elapsed, motion.matches)
+    if (shapeChanged || crownChanged) renderer.shadowMap.needsUpdate = true
     const displayChanged = device.display.update(elapsed, motion.matches)
-    if (device.updateAppearance(elapsed, motion.matches) || displayChanged || shapeChanged) {
+    if (device.updateAppearance(elapsed, motion.matches) || displayChanged || shapeChanged || crownChanged) {
       reflection.invalidate()
       viewDirty = true
     }
