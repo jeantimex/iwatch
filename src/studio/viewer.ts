@@ -5,6 +5,7 @@ import {
   makeIwatch,
   type BandColor,
   type CaseFinish,
+  type WatchShape,
 } from '../device/iwatch'
 import { readPreference, savePreference } from '../preferences'
 import { makeWaves } from '../waves/waves'
@@ -32,10 +33,10 @@ export function startViewer(
 
   const savedCase = readPreference('case')
   const initialCase: CaseFinish =
-    savedCase && savedCase in caseFinishes ? (savedCase as CaseFinish) : 'natural'
+    savedCase && Object.prototype.hasOwnProperty.call(caseFinishes, savedCase) ? (savedCase as CaseFinish) : 'natural'
   const savedBand = readPreference('band')
   const initialBand: BandColor =
-    savedBand && savedBand in bandColors ? (savedBand as BandColor) : 'red'
+    savedBand && Object.prototype.hasOwnProperty.call(bandColors, savedBand) ? (savedBand as BandColor) : 'red'
 
   const device = makeIwatch(initialCase, initialBand)
   scene.add(device.model)
@@ -304,8 +305,30 @@ export function startViewer(
   const observer = new ResizeObserver(updateViewport)
   observer.observe(stage)
 
-  void device.ready
-    .then(() => {
+  const shapeButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-shape]'))
+  const shapeError = document.getElementById('shape-error')!
+  let activeShape: WatchShape | undefined
+  let request = 0
+  async function selectShape(shape: WatchShape) {
+    const current = ++request
+    shapeError.hidden = true
+    try {
+      const [asset] = await Promise.all([device.getShape(shape), device.display.ready])
+      if (current !== request) return
+      if (activeShape !== shape) {
+        faceDrag = undefined
+        crownGesture = undefined
+        device.display.release(false)
+        device.display.finishEditing()
+        device.display.setRound(shape === 'round')
+        device.model.clear()
+        device.model.add(asset.root)
+        device.model.updateMatrixWorld(true)
+      }
+      activeShape = shape
+      savePreference('shape', shape)
+      for (const button of shapeButtons)
+        button.setAttribute('aria-pressed', String(button.dataset.shape === shape))
       device.model.traverse((part) => {
         part.layers.enable(1)
         if (part instanceof T.Mesh) {
@@ -317,7 +340,7 @@ export function startViewer(
           }
         }
       })
-      const bounds = new T.Box3().setFromObject(device.model)
+      const bounds = asset.bounds
       if (!bounds.isEmpty()) {
         bounds.getSize(bodySize)
         frontZ = bounds.max.z
@@ -327,13 +350,21 @@ export function startViewer(
       modelReady = true
       viewDirty = true
       updateViewport()
-    })
-    .catch((error) => {
+    } catch (error) {
+      if (current !== request) return
       console.error('Failed to load iWatch model', error)
+      shapeError.textContent = 'Could not load this watch shape. Select it to retry.'
+      shapeError.hidden = false
+      for (const button of shapeButtons)
+        button.setAttribute('aria-pressed', String(button.dataset.shape === activeShape))
       modelReady = true
       viewDirty = true
       render()
-    })
+    }
+  }
+  for (const button of shapeButtons)
+    button.onclick = () => void selectShape(button.dataset.shape as WatchShape)
+  void selectShape(readPreference('shape') === 'round' ? 'round' : 'rectangle')
 
   const waveSpeed = 0.35
   // The slow ribbons need fewer frames than direct manipulation. Track their

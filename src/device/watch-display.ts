@@ -226,6 +226,11 @@ export function makeWatchDisplay() {
   draw(0, true)
   return {
     texture,
+    setRound(round: boolean) {
+      texture.repeat.set(round ? 1 : 0.95, round ? canvas.width / canvas.height : 1.005)
+      editor.setRound(round)
+      animating = true
+    },
     ready: ready.then(() => draw(0, true)),
     get editing() {
       return editor.active

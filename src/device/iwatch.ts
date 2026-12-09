@@ -36,13 +36,10 @@ export const bandColors = {
   orange: { color: 0xe5531a, sheen: 0xff8c5e },
   black: { color: 0x1d2026, sheen: 0x454b57 },
   navy: { color: 0x243b5e, sheen: 0x4f6c96 },
-  'ice-blue': { color: 0x7ea6c8, sheen: 0xb3d0e8 },
-  green: { color: 0x62b05a, sheen: 0x9ee695 },
-  yellow: { color: 0xe2ba22, sheen: 0xf5d866 },
-  white: { color: 0xdadbd7, sheen: 0xf2f3f0 },
 } as const
 
 export type CaseFinish = keyof typeof caseFinishes
+export type WatchShape = 'rectangle' | 'round'
 export type BandColor = keyof typeof bandColors
 
 function makeMicroGrainTexture(size = 256, repeat = 10) {
@@ -247,13 +244,12 @@ export function makeIwatch(initialCase: CaseFinish = 'natural', initialBand: Ban
   }
 
   const display = makeWatchDisplay()
-  const ready = Promise.all([
-    loader.loadAsync(`${base}models/apple-watch-ultra-3.gltf`),
-    display.ready,
-  ]).then(([gltf]) => {
-    oledScreen.map = display.texture
-    oledScreen.emissiveMap = display.texture
-    oledScreen.needsUpdate = true
+  oledScreen.map = display.texture
+  oledScreen.emissiveMap = display.texture
+
+  async function loadShape(shape: WatchShape) {
+    const file = shape === 'round' ? 'apple-watch-round.glb' : 'apple-watch-ultra-3.gltf'
+    const gltf = await loader.loadAsync(`${base}models/${file}`)
     const root = gltf.scene
 
     // Remove embedded camera nodes from the exported scene.
@@ -308,8 +304,21 @@ export function makeIwatch(initialCase: CaseFinish = 'natural', initialBand: Ban
     root.position.sub(center.multiplyScalar(scale))
     root.updateMatrixWorld(true)
 
-    model.add(root)
-  })
+    return { root, bounds: new T.Box3().setFromObject(root) }
+  }
 
-  return { model, display, ready, setCaseFinish, setBandColor, updateAppearance }
+  const shapes = new Map<WatchShape, ReturnType<typeof loadShape>>()
+  function getShape(shape: WatchShape) {
+    let pending = shapes.get(shape)
+    if (!pending) {
+      pending = loadShape(shape).catch((error) => {
+        shapes.delete(shape)
+        throw error
+      })
+      shapes.set(shape, pending)
+    }
+    return pending
+  }
+
+  return { model, display, getShape, setCaseFinish, setBandColor, updateAppearance }
 }

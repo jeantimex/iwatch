@@ -77,17 +77,18 @@ export function makeMenuEditor(
   const persist = () => savePreference('menu-order', JSON.stringify(order))
   function scroll(amount: number) {
     const lastRow = slots[Math.max(0, order.length - 1)].row
-    offset = Math.max(0, Math.min(Math.max(0, lastRow * 80 - 390), offset + amount))
+    offset = Math.max(0, Math.min(Math.max(0, lastRow * 80 - (round ? 220 : 390)), offset + amount))
   }
   function point(index: number): Point {
     const slot = slots[index]
-    return { x: slot.x * 0.89, y: slot.row * 80 - offset - 185 }
+    return { x: slot.x * (round ? 0.75 : 0.89), y: slot.row * 80 - offset - (round ? 110 : 185) }
   }
+  let round = false
   const buttons = [
     { label: 'Delete App', action: 'confirm', top: 20 },
-    { label: 'Cancel', action: 'cancel', top: 120 },
+    { label: 'Cancel', action: 'cancel', get top() { return round ? 88 : 120 } },
   ] as const
-  const buttonWidth = 348,
+  let buttonWidth = 348,
     buttonHeight = 88
   const clock = new Intl.DateTimeFormat(undefined, {
     hour: 'numeric',
@@ -162,6 +163,12 @@ export function makeMenuEditor(
   }
   return {
     order,
+    setRound(value: boolean) {
+      round = value
+      buttonWidth = round ? 244 : 348
+      buttonHeight = round ? 58 : 88
+      backdrop = undefined
+    },
     get active() {
       return active
     },
@@ -170,7 +177,7 @@ export function makeMenuEditor(
       pendingDelete = -1
       clearGesture()
       offset = 0
-      scroll(slots[index].row * 80 - 185 - p.y)
+      scroll(slots[index].row * 80 - (round ? 110 : 185) - p.y)
       held = index
       pointer = { ...p }
     },
@@ -239,7 +246,7 @@ export function makeMenuEditor(
       normal: Bubble[],
     ) {
       phase += elapsed * 24
-      if (moving && Math.abs(pointer.y) > 188) scroll(Math.sign(pointer.y) * elapsed * 160)
+      if (moving && Math.abs(pointer.y) > (round ? 135 : 188)) scroll(Math.sign(pointer.y) * elapsed * 160)
       previewOrder()
       const decay = reduced ? 0 : Math.exp(-elapsed / 0.07)
       // Track lift by icon ID so it follows the icon through slot changes and release.
@@ -277,7 +284,7 @@ export function makeMenuEditor(
       ctx.fillStyle = '#fff'
       ctx.textAlign = 'right'
       ctx.font = '650 27px system-ui'
-      ctx.fillText(clock.format(new Date()), 153, -193)
+      ctx.fillText(clock.format(new Date()), round ? 78 : 153, round ? -151 : -193)
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
       ctx.font = '700 29px system-ui'
