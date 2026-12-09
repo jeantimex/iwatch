@@ -246,10 +246,10 @@ export function makeIwatch(initialCase: CaseFinish = 'natural', initialBand: Ban
     return changed
   }
 
+  const display = makeWatchDisplay()
   const ready = loader.loadAsync(`${base}models/apple-watch-ultra-3.gltf`).then((gltf) => {
-    const displayTexture = makeWatchDisplay()
-    oledScreen.map = displayTexture
-    oledScreen.emissiveMap = displayTexture
+    oledScreen.map = display.texture
+    oledScreen.emissiveMap = display.texture
     oledScreen.needsUpdate = true
     const root = gltf.scene
 
@@ -308,5 +308,5 @@ export function makeIwatch(initialCase: CaseFinish = 'natural', initialBand: Ban
     model.add(root)
   })
 
-  return { model, ready, setCaseFinish, setBandColor, updateAppearance }
+  return { model, display, ready, setCaseFinish, setBandColor, updateAppearance }
 }

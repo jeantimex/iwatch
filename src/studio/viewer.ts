@@ -126,6 +126,67 @@ export function startViewer(
   const ray = new T.Raycaster(),
     press = new T.Vector2()
   let tap = false
+  let faceDrag: { id: number; move: (event: PointerEvent) => void } | undefined
+  function aimAtPointer(event: PointerEvent) {
+    const rect = canvas.getBoundingClientRect()
+    ray.setFromCamera(new T.Vector2(
+      2 * (event.clientX - rect.left) / rect.width - 1,
+      1 - 2 * (event.clientY - rect.top) / rect.height,
+    ), camera)
+  }
+
+  canvas.addEventListener('pointerdown', (event) => {
+    if (faceDrag) {
+      event.stopImmediatePropagation()
+      return
+    }
+    if (!event.isPrimary || event.button !== 0) return
+    aimAtPointer(event)
+    const hit = ray.intersectObject(device.model)[0]
+    if (!(hit?.object instanceof T.Mesh) || hit.object.name !== 'obj_42' || !hit.face || !hit.uv) return
+    const mesh = hit.object
+    const indices = [hit.face.a, hit.face.b, hit.face.c]
+    const [a, b, c] = indices.map(i => mesh.localToWorld(mesh.getVertexPosition(i, new T.Vector3())))
+    const [ua, ub, uc] = indices.map(i => new T.Vector2().fromBufferAttribute(mesh.geometry.attributes.uv, i))
+    // Extend the touched triangle's UV plane so a captured drag can cross the bezel.
+    const plane = new T.Plane().setFromCoplanarPoints(a, b, c)
+    device.display.press(hit.uv)
+    const last = hit.uv.clone()
+    const point = new T.Vector3()
+    const uv = new T.Vector2()
+    faceDrag = {
+      id: event.pointerId,
+      move(e) {
+        aimAtPointer(e)
+        if (!ray.ray.intersectPlane(plane, point)) return
+        if (!T.Triangle.getInterpolation(point, a, b, c, ua, ub, uc, uv)) return
+        device.display.pan(uv.x - last.x, uv.y - last.y)
+        last.copy(uv)
+        reflection.invalidate()
+        viewDirty = true
+      },
+    }
+    orbit.stop()
+    tap = false
+    canvas.setPointerCapture(event.pointerId)
+    event.stopImmediatePropagation()
+  }, true)
+  canvas.addEventListener('pointermove', (e) => {
+    if (faceDrag?.id === e.pointerId) faceDrag.move(e)
+  })
+  const endFaceDrag = (e: PointerEvent) => {
+    if (faceDrag?.id !== e.pointerId) return
+    faceDrag = undefined
+    device.display.release(e.type === 'pointerup')
+  }
+  canvas.addEventListener('pointerup', endFaceDrag)
+  canvas.addEventListener('pointercancel', endFaceDrag)
+  canvas.addEventListener('lostpointercapture', endFaceDrag)
+  document.getElementById('reset-view')!.addEventListener('click', () => {
+    device.display.reset()
+    reflection.invalidate()
+    viewDirty = true
+  })
   canvas.addEventListener('pointerdown', (e) => {
     tap = e.isPrimary && e.button === 0
     press.set(e.clientX, e.clientY)
@@ -251,7 +312,8 @@ export function startViewer(
   function animate(now: number) {
     const elapsed = Math.min((now - lastFrame) / 1000, 0.05)
     lastFrame = now
-    if (device.updateAppearance(elapsed, motion.matches)) {
+    const displayChanged = device.display.update(elapsed, motion.matches)
+    if (device.updateAppearance(elapsed, motion.matches) || displayChanged) {
       reflection.invalidate()
       viewDirty = true
     }
