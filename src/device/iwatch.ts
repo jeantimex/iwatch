@@ -105,24 +105,23 @@ export function makeIwatch(initialCase: CaseFinish, initialBand: BandColor, envi
     envMapIntensity: 1.35,
     depthWrite: false,
   })
-  const oledBezel = new T.MeshPhysicalMaterial({
+  const frontCrystal = {
     envMap: environment,
-    color: 0x020305,
     metalness: 0,
     roughness: 0.04,
     ior: 1.77,
     envMapIntensity: 0.38,
+    toneMapped: false,
+  }
+  const oledBezel = new T.MeshPhysicalMaterial({
+    ...frontCrystal,
+    color: 0x020305,
   })
   const oledScreen = new T.MeshPhysicalMaterial({
-    envMap: environment,
+    ...frontCrystal,
     color: 0x000000,
     emissive: 0xffffff,
     emissiveIntensity: 1.0,
-    metalness: 0,
-    roughness: 0.05,
-    ior: 1.77,
-    envMapIntensity: 0.18,
-    toneMapped: false,
   })
   const ceramicBack = new T.MeshPhysicalMaterial({
     color: 0x0e1014,

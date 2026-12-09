@@ -138,6 +138,10 @@ export function startViewer(
 
   const crownMeshes = new Set(['obj_34', 'obj_35', 'obj_36', 'obj_37', 'obj_38', 'obj_39', 'obj_40'])
   let crown: Awaited<ReturnType<typeof device.getModel>>['crown'] | undefined
+  let actionButton: T.Object3D | undefined
+  let actionPointer: number | undefined
+  let buttonTravel = 0
+  let completePress = false
   function turnCrown(pixels: number) {
     crown?.turn(pixels)
     if (device.display.editing) device.display.scrollEditor(pixels)
@@ -153,13 +157,22 @@ export function startViewer(
     turnCrown(e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 505 : 1))
   }, { capture: true, passive: false })
   canvas.addEventListener('pointerdown', (event) => {
-    if (faceDrag || crownGesture) {
+    if (faceDrag || crownGesture || actionPointer !== undefined) {
       event.stopImmediatePropagation()
       return
     }
     if (!event.isPrimary || event.button !== 0) return
     aimAtPointer(event)
     const hit = ray.intersectObject(device.model)[0]
+    if (hit && hit.object === actionButton) {
+      actionPointer = event.pointerId
+      completePress = false
+      orbit.stop()
+      tap = false
+      canvas.setPointerCapture(event.pointerId)
+      event.stopImmediatePropagation()
+      return
+    }
     if (hit && crownMeshes.has(hit.object.name)) {
       crownGesture = {
         id: event.pointerId, downAt: event.timeStamp,
@@ -218,6 +231,16 @@ export function startViewer(
     if (faceDrag?.id === e.pointerId) faceDrag.move(e)
   })
   const endFaceDrag = (e: PointerEvent) => {
+    if (e.pointerId === actionPointer) {
+      actionPointer = undefined
+      aimAtPointer(e)
+      const hit = ray.intersectObject(device.model)[0]
+      if (e.type === 'pointerup' && hit && (hit.object === actionButton || hit.object.name === 'obj_27')) {
+        completePress = buttonTravel < 1
+        canvas.dispatchEvent(new CustomEvent('watch-action', { bubbles: true }))
+      }
+      return
+    }
     if (crownGesture?.id === e.pointerId) {
       const click = e.type === 'pointerup' && !crownGesture.turned &&
         e.timeStamp - crownGesture.downAt <= 300 &&
@@ -333,6 +356,9 @@ export function startViewer(
         faceDrag = undefined
         crownGesture = undefined
         crown = asset.crown
+        actionPointer = undefined
+        completePress = false
+        actionButton = asset.root.getObjectByName('obj_26')
         device.display.release(false)
         asset.setShape(shape, activeShape !== undefined && !motion.matches)
         if (!activeShape) device.model.add(asset.root)
@@ -393,9 +419,16 @@ export function startViewer(
     lastFrame = now
     const shapeChanged = device.updateShape(elapsed, motion.matches)
     const crownChanged = crown?.update(elapsed, motion.matches)
-    if (shapeChanged || crownChanged) renderer.shadowMap.needsUpdate = true
+    const travelTarget = actionPointer !== undefined || completePress ? 1 : 0
+    const previousTravel = buttonTravel
+    buttonTravel = motion.matches ? travelTarget : T.MathUtils.damp(buttonTravel, travelTarget, 42, elapsed)
+    if (Math.abs(buttonTravel - travelTarget) < 0.02) buttonTravel = travelTarget
+    if (buttonTravel === 1) completePress = false
+    const buttonChanged = previousTravel !== buttonTravel
+    if (actionButton && buttonChanged) actionButton.position.x = 0.065 * buttonTravel
+    if (shapeChanged || crownChanged || buttonChanged) renderer.shadowMap.needsUpdate = true
     const displayChanged = device.display.update(elapsed, motion.matches)
-    if (device.updateAppearance(elapsed, motion.matches) || displayChanged || shapeChanged || crownChanged) {
+    if (device.updateAppearance(elapsed, motion.matches) || displayChanged || shapeChanged || crownChanged || buttonChanged) {
       reflection.invalidate()
       viewDirty = true
     }
