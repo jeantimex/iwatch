@@ -36,7 +36,7 @@ export function startViewer(
     savedCase && Object.prototype.hasOwnProperty.call(caseFinishes, savedCase) ? (savedCase as CaseFinish) : 'natural'
   const savedBand = readPreference('band')
   const initialBand: BandColor =
-    savedBand && Object.prototype.hasOwnProperty.call(bandColors, savedBand) ? (savedBand as BandColor) : 'red'
+    savedBand && Object.prototype.hasOwnProperty.call(bandColors, savedBand) ? (savedBand as BandColor) : 'orange'
 
   const device = makeIwatch(initialCase, initialBand, environment)
   scene.add(device.model)
