@@ -1,7 +1,7 @@
 // Geometry and motion ported from ElenixOS eos_bubble_grid.c (Apache-2.0).
 // This TypeScript port uses floating-point texture coordinates and Canvas rendering.
 import * as T from 'three'
-import { roundBubble, roundCore, roundDiameter } from './round-grid'
+import { roundBubble, roundCore, roundDiameter, shapeTransitionSeconds } from './round-grid'
 import atlasUrl from '../assets/watch-app-icons.png'
 import { makeMenuEditor } from './menu-editor'
 
@@ -161,6 +161,7 @@ export function makeWatchDisplay() {
   let pressedIcon = -1
   let round = false
   let iconAspect = 0.95
+  let horizontalPitch = 0
   function positions() {
     const points = editor.order.map((_, i) =>
       visual(grid[i].x + x, grid[i].row * 80 - halfHeight + y, round),
@@ -186,11 +187,18 @@ export function makeWatchDisplay() {
   const normalPose = displayed.map((bubble) => ({ ...bubble }))
   let editProgress = 0
   let animating = true
+  let shapeTransition: { from: typeof normalPose; aspect: number; elapsed: number } | undefined
   function draw(seconds: number, immediate = false) {
     ctx.fillStyle = '#000'
     ctx.fillRect(-207, -252.5, 414, 505)
     const blend = immediate ? 1 : -Math.expm1(-seconds / 0.032)
-    animating = false
+    let shapeMix = 1
+    if (shapeTransition) {
+      shapeTransition.elapsed += seconds
+      shapeMix = immediate ? 1 : T.MathUtils.smoothstep(shapeTransition.elapsed, 0, shapeTransitionSeconds)
+      iconAspect = T.MathUtils.lerp(shapeTransition.aspect, round ? 1 : 0.95, shapeMix)
+    }
+    animating = shapeMix < 1
     positions().forEach((point, i) => {
       const hiddenAtEdge = round
         ? Math.hypot(point.x, point.y) > roundCore
@@ -201,13 +209,15 @@ export function makeWatchDisplay() {
       const bubble = displayed[i]
       for (const key of ['x', 'y', 'radius'] as const) {
         const delta = point[key] - bubble[key]
-        if (Math.abs(delta) < 0.015 || immediate) bubble[key] = point[key]
+        if (shapeTransition) bubble[key] = T.MathUtils.lerp(shapeTransition.from[i][key], point[key], shapeMix)
+        else if (Math.abs(delta) < 0.015 || immediate) bubble[key] = point[key]
         else {
           bubble[key] += delta * blend
           animating = true
         }
       }
     })
+    if (shapeMix === 1) shapeTransition = undefined
     const focus = displayed[pressedIcon]
     displayed.forEach((bubble, i) => {
       let { x, y, radius } = bubble
@@ -239,12 +249,32 @@ export function makeWatchDisplay() {
   draw(0, true)
   return {
     texture,
-    setRound(value: boolean) {
+    setRound(value: boolean, screenWidth: number, animate: boolean) {
+      const repeatX = value ? roundDiameter / canvas.width : 0.95
+      const nextPitch = screenWidth / (canvas.width * repeatX)
+      // Carry the painted positions onto the new mesh at their physical offsets.
+      const scaleX = horizontalPitch ? horizontalPitch / nextPitch : 1
+      horizontalPitch = nextPitch
+      const lastFrame = editProgress > 0 ? editor.painted : normalPose
+      displayed.length = editor.order.length
+      normalPose.length = editor.order.length
+      shapeTransition = animate
+        ? {
+            from: editor.order.map((_, i) => ({ ...lastFrame[i], x: lastFrame[i].x * scaleX })),
+            aspect: (editProgress > 0 ? (round ? 1 : 0.95) : iconAspect) * scaleX,
+            elapsed: 0,
+          }
+        : undefined
+      clearTimeout(holdTimer)
+      editor.finish()
+      editProgress = 0
+      pressedIcon = -1
+      pressAmount = pressTarget = 0
       round = value
-      iconAspect = round ? 1 : 0.95
-      texture.repeat.set(round ? roundDiameter / canvas.width : 0.95, round ? roundDiameter / canvas.height : 1.005)
+      if (!animate) iconAspect = round ? 1 : 0.95
+      texture.repeat.set(repeatX, round ? roundDiameter / canvas.height : 1.005)
       editor.setRound(round)
-      draw(0, true)
+      draw(0, !animate)
     },
     ready: ready.then(() => draw(0, true)),
     get editing() {
@@ -270,7 +300,7 @@ export function makeWatchDisplay() {
       if (editProgress > 0) return
       pressedIcon = -1
       let largest = 0
-      displayed.forEach((bubble, i) => {
+      normalPose.forEach((bubble, i) => {
         if (
           bubble.radius > largest &&
           bubble.radius >= 2 &&

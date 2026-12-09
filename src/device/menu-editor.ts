@@ -164,6 +164,7 @@ export function makeMenuEditor(
   }
   return {
     order,
+    painted,
     setRound(value: boolean) {
       round = value
       buttonWidth = round ? 244 : 348

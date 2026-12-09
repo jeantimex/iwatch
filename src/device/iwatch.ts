@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { shapeTransitionSeconds } from './round-grid'
 import { makeWatchDisplay } from './watch-display'
 
 const BEZEL_GASKET = new Set(['obj_15'])
@@ -247,9 +248,10 @@ export function makeIwatch(initialCase: CaseFinish = 'natural', initialBand: Ban
   oledScreen.map = display.texture
   oledScreen.emissiveMap = display.texture
 
-  async function loadShape(shape: WatchShape) {
-    const file = shape === 'round' ? 'apple-watch-round.glb' : 'apple-watch-ultra-3.gltf'
-    const gltf = await loader.loadAsync(`${base}models/${file}`)
+  let meshTransition: ((seconds: number, reducedMotion: boolean) => boolean) | undefined
+  async function loadModel() {
+    // Round is the base mesh. Its Rectangle morph shares the same vertices.
+    const gltf = await loader.loadAsync(`${base}models/apple-watch-round.glb`)
     const root = gltf.scene
 
     // Remove embedded camera nodes from the exported scene.
@@ -295,30 +297,83 @@ export function makeIwatch(initialCase: CaseFinish = 'natural', initialBand: Ban
     // Normalize scale to ~10 cm height (matching the studio floor at y = -5.58)
     // and center at the origin so orbit rotation pivots smoothly around the watch.
     root.updateMatrixWorld(true)
-    const bounds = new T.Box3().setFromObject(root)
+    const bounds = new T.Box3().setFromObject(root, true)
     const size = bounds.getSize(new T.Vector3())
     const center = bounds.getCenter(new T.Vector3())
+    const screen = root.getObjectByName('obj_42') as T.Mesh
+    const screenBounds = new T.Box3().setFromObject(screen, true)
+    // Frame the OLED horizontally so the different crown profiles cannot shift the grid.
+    center.x = screenBounds.getCenter(new T.Vector3()).x
     const targetHeight = 10
     const scale = size.y > 0 ? targetHeight / size.y : 1
     root.scale.multiplyScalar(scale)
-    root.position.sub(center.multiplyScalar(scale))
+    root.position.addScaledVector(center, -scale)
     root.updateMatrixWorld(true)
 
-    return { root, bounds: new T.Box3().setFromObject(root) }
+    const morphMeshes: T.Mesh[] = []
+    root.traverse((part) => {
+      if (part instanceof T.Mesh && part.morphTargetDictionary?.Rectangle === 0) morphMeshes.push(part)
+    })
+    const vertex = new T.Vector3()
+    function screenSize(weight: number) {
+      screen.morphTargetInfluences![0] = weight
+      const box = new T.Box3()
+      for (let i = 0; i < screen.geometry.attributes.position.count; i++)
+        box.expandByPoint(screen.getVertexPosition(i, vertex))
+      return box.getSize(new T.Vector3())
+    }
+    const sizes = { round: screenSize(0), rectangle: screenSize(1) }
+    let shape: WatchShape = 'round'
+    let weight = 0, start = 0, target = 0, elapsed = 0
+    function pose(value: number) {
+      weight = value
+      for (const mesh of morphMeshes) mesh.morphTargetInfluences![0] = value
+      // Project the display in its plane as the rim moves. Drawing and pointer
+      // hit testing both use these UVs, so the moving triangles never stretch icons.
+      const uv = screen.geometry.attributes.uv
+      const size = sizes[shape]
+      for (let i = 0; i < uv.count; i++) {
+        screen.getVertexPosition(i, vertex)
+        uv.setXY(i, 0.5 + vertex.x / size.x, 0.5 + vertex.z / size.z)
+      }
+      uv.needsUpdate = true
+    }
+    function setShape(next: WatchShape, animate: boolean) {
+      shape = next
+      start = weight
+      target = shape === 'rectangle' ? 1 : 0
+      elapsed = 0
+      display.setRound(shape === 'round', sizes[shape].x * scale, animate)
+      pose(animate ? start : target)
+    }
+    meshTransition = (seconds, reducedMotion) => {
+      if (weight === target) return false
+      elapsed += seconds
+      const mix = reducedMotion ? 1 : T.MathUtils.smoothstep(elapsed, 0, shapeTransitionSeconds)
+      pose(T.MathUtils.lerp(start, target, mix))
+      return true
+    }
+    return { root, bounds: bounds.applyMatrix4(root.matrixWorld), setShape }
   }
 
-  const shapes = new Map<WatchShape, ReturnType<typeof loadShape>>()
-  function getShape(shape: WatchShape) {
-    let pending = shapes.get(shape)
-    if (!pending) {
-      pending = loadShape(shape).catch((error) => {
-        shapes.delete(shape)
-        throw error
-      })
-      shapes.set(shape, pending)
-    }
+  let pending: ReturnType<typeof loadModel> | undefined
+  function getModel() {
+    pending ??= loadModel().catch((error) => {
+      pending = undefined
+      throw error
+    })
     return pending
   }
 
-  return { model, display, getShape, setCaseFinish, setBandColor, updateAppearance }
+  return {
+    model,
+    display,
+    getModel,
+    setCaseFinish,
+    setBandColor,
+    updateAppearance,
+    updateShape(seconds: number, reducedMotion: boolean) {
+      return meshTransition?.(seconds, reducedMotion) ?? false
+    },
+  }
 }

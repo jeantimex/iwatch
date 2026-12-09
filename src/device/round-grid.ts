@@ -1,3 +1,5 @@
+export const shapeTransitionSeconds = 0.32
+
 // Both faces use the rectangular OLED's vertical pixel pitch. The round OLED
 // is 5.96 model units across versus 7.4274 units for the original face height.
 export const roundDiameter = 505 * 1.005 * (5.96 / 7.4274)

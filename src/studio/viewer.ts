@@ -313,16 +313,14 @@ export function startViewer(
     const current = ++request
     shapeError.hidden = true
     try {
-      const [asset] = await Promise.all([device.getShape(shape), device.display.ready])
+      const [asset] = await Promise.all([device.getModel(), device.display.ready])
       if (current !== request) return
       if (activeShape !== shape) {
         faceDrag = undefined
         crownGesture = undefined
         device.display.release(false)
-        device.display.finishEditing()
-        device.display.setRound(shape === 'round')
-        device.model.clear()
-        device.model.add(asset.root)
+        asset.setShape(shape, activeShape !== undefined && !motion.matches)
+        if (!activeShape) device.model.add(asset.root)
         device.model.updateMatrixWorld(true)
       }
       activeShape = shape
@@ -378,8 +376,10 @@ export function startViewer(
   function animate(now: number) {
     const elapsed = Math.min((now - lastFrame) / 1000, 0.05)
     lastFrame = now
+    const shapeChanged = device.updateShape(elapsed, motion.matches)
+    if (shapeChanged) renderer.shadowMap.needsUpdate = true
     const displayChanged = device.display.update(elapsed, motion.matches)
-    if (device.updateAppearance(elapsed, motion.matches) || displayChanged) {
+    if (device.updateAppearance(elapsed, motion.matches) || displayChanged || shapeChanged) {
       reflection.invalidate()
       viewDirty = true
     }
