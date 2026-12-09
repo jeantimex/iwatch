@@ -1,76 +1,41 @@
 import * as T from 'three'
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 
 export function lightStudio(renderer: T.WebGLRenderer, scene: T.Scene) {
+  // Broad window light and a narrow bounce on the opposite side describe the
+  // curvature of the case. A dark card leaves a clean break in the reflections.
+  const studio = new T.Scene()
+  studio.background = new T.Color(0.18, 0.185, 0.19)
+  const panel = new T.PlaneGeometry()
+  function card(width: number, height: number, position: T.Vector3, radiance: T.Color) {
+    const mesh = new T.Mesh(panel, new T.MeshBasicMaterial({ color: radiance }))
+    mesh.scale.set(width, height, 1)
+    mesh.position.copy(position)
+    mesh.lookAt(0, 0, 0)
+    studio.add(mesh)
+    return mesh.material
+  }
+  const cards = [
+    card(6, 9, new T.Vector3(-3.4, 3.2, 4.8), new T.Color(4.8, 4.65, 4.45)),
+    card(2.3, 10, new T.Vector3(5, 0.8, 1.8), new T.Color(1.85, 1.95, 2.1)),
+    card(7, 4, new T.Vector3(0.5, 5.3, -3.8), new T.Color(2.1, 2.12, 2.16)),
+    card(7, 8, new T.Vector3(2.8, -2, 5.5), new T.Color(0.035, 0.038, 0.04)),
+  ]
   const pmrem = new T.PMREMGenerator(renderer)
-  const room = new RoomEnvironment()
-
-  // Studio product-photography rig: negative-fill black flags paired with
-  // bright strip softboxes create high-contrast specular rolloff on titanium
-  // chamfers, the fluted Digital Crown, and sapphire glass.
-  const darkFlag = new T.MeshBasicMaterial({ color: 0x101318 })
-  const softboxWarm = new T.MeshBasicMaterial({ color: new T.Color(3.6, 3.5, 3.35) })
-  const softboxCool = new T.MeshBasicMaterial({ color: new T.Color(2.4, 2.7, 3.2) })
-
-  const rearFlag = new T.Mesh(new T.PlaneGeometry(10, 14), darkFlag)
-  rearFlag.position.set(1.2, -0.5, -7.2)
-  rearFlag.rotation.z = -0.15
-  room.add(rearFlag)
-
-  const sideFlag = new T.Mesh(new T.PlaneGeometry(8, 14), darkFlag)
-  sideFlag.position.set(-6.8, 0, 2.5)
-  sideFlag.lookAt(0, 0, 0)
-  room.add(sideFlag)
-
-  const keyStrip = new T.Mesh(new T.PlaneGeometry(1.4, 14), softboxWarm)
-  keyStrip.position.set(-4.4, 2.2, 5.5)
-  keyStrip.lookAt(0, 0, 0)
-  room.add(keyStrip)
-
-  const overheadBox = new T.Mesh(new T.PlaneGeometry(7, 4.5), softboxWarm)
-  overheadBox.position.set(-0.6, 7.2, 1.5)
-  overheadBox.lookAt(0, 0, 0)
-  room.add(overheadBox)
-
-  const rimStrip = new T.Mesh(new T.PlaneGeometry(2.6, 15), softboxCool)
-  rimStrip.position.set(6.2, 1.2, -3.2)
-  rimStrip.lookAt(0, 0, 0)
-  room.add(rimStrip)
-
-  scene.environment = pmrem.fromScene(room, 0.03).texture
-  room.dispose()
+  scene.environment = pmrem.fromScene(studio, 0.08).texture
   pmrem.dispose()
-  scene.environmentIntensity = 0.92
+  panel.dispose()
+  for (const material of cards) material.dispose()
 
-  // Keep ambient fill restrained so band corrugations and crown grooves hold depth.
-  scene.add(new T.HemisphereLight(0xf6f9fc, 0x5c6978, 0.58))
-
-  const key = new T.DirectionalLight(0xfffaf2, 2.55)
-  key.position.set(-6.5, 11.5, 9.5)
-  scene.add(key)
+  const key = new T.DirectionalLight(0xfff8ef, 1.25)
+  key.position.set(-7, 8, 7)
   key.castShadow = true
   key.shadow.mapSize.set(2048, 2048)
-  Object.assign(key.shadow.camera, {
-    left: -6.5,
-    right: 6.5,
-    top: 6.5,
-    bottom: -6.5,
-    near: 6,
-    far: 26,
-  })
+  Object.assign(key.shadow.camera, { left: -6.5, right: 6.5, top: 6.5, bottom: -6.5, near: 5, far: 26 })
   key.shadow.camera.updateProjectionMatrix()
   key.shadow.bias = -0.00008
   key.shadow.normalBias = 0.004
   key.shadow.radius = 2.2
-  key.shadow.intensity = 0.62
-
-  // Cool rim light separates titanium edges and Ocean Band loops from the backdrop.
-  const rim = new T.DirectionalLight(0xdceaff, 0.95)
-  rim.position.set(8.5, 5.5, -9)
-  scene.add(rim)
-
-  // Soft lower-front fill keeps dark ceramic and inner band folds legible.
-  const fill = new T.DirectionalLight(0xf0f4fa, 0.42)
-  fill.position.set(4.5, -5.5, 8.5)
-  scene.add(fill)
+  key.shadow.intensity = 0.78
+  scene.add(key)
+  return scene.environment
 }

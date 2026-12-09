@@ -23,19 +23,19 @@ const BACK_CERAMIC = new Set([
 const BACK_SENSOR_RINGS = new Set(['obj_53', 'obj_55', 'obj_56', 'obj_57', 'obj_59'])
 const BACK_ENGRAVING = new Set(['obj_47'])
 const BACK_SCREWS = new Set(['obj_61'])
-const ORANGE_ACCENTS = new Set(['obj_26', 'obj_34'])
+const BAND_ACCENTS = new Set(['obj_26', 'obj_34'])
 const BAND_SILICONE = new Set(['obj_94', 'obj_95'])
 
 export const caseFinishes = {
-  natural: { color: 0xb7aa98, roughness: 0.29, envMapIntensity: 1.05, screw: 0x767d87 },
-  black: { color: 0x22252a, roughness: 0.31, envMapIntensity: 0.95, screw: 0x2e3238 },
-  gold: { color: 0xc8a97e, roughness: 0.25, envMapIntensity: 1.08, screw: 0x8c7352 },
-  slate: { color: 0x535a64, roughness: 0.27, envMapIntensity: 1.02, screw: 0x3f454d },
+  natural: { color: 0xc2bbb0, roughness: 0.35, envMapIntensity: 1.05, screw: 0x767d87 },
+  black: { color: 0x4b4c4e, roughness: 0.34, envMapIntensity: 0.95, screw: 0x2e3238 },
+  gold: { color: 0xcaaa78, roughness: 0.29, envMapIntensity: 1.08, screw: 0x8c7352 },
+  slate: { color: 0x72777d, roughness: 0.34, envMapIntensity: 1.02, screw: 0x3f454d },
 } as const
 
 export const bandColors = {
-  red: { color: 0xd6242c, sheen: 0xff6b70 },
-  orange: { color: 0xe5531a, sheen: 0xff8c5e },
+  red: { color: 0xad1622, sheen: 0x79202a },
+  orange: { color: 0xc74912, sheen: 0x9b491f },
   black: { color: 0x1d2026, sheen: 0x454b57 },
   navy: { color: 0x243b5e, sheen: 0x4f6c96 },
 } as const
@@ -68,7 +68,7 @@ function makeMicroGrainTexture(size = 256, repeat = 10) {
   return texture
 }
 
-export function makeIwatch(initialCase: CaseFinish = 'natural', initialBand: BandColor = 'red') {
+export function makeIwatch(initialCase: CaseFinish, initialBand: BandColor, environment: T.Texture) {
   const model = new T.Group()
   const base = import.meta.env.BASE_URL
   const loader = new GLTFLoader()
@@ -80,13 +80,12 @@ export function makeIwatch(initialCase: CaseFinish = 'natural', initialBand: Ban
   const initBand = bandColors[initialBand]
 
   const titanium = new T.MeshPhysicalMaterial({
+    envMap: environment,
     color: initCase.color,
-    metalness: 0.9,
+    metalness: 0.98,
     roughness: initCase.roughness,
     bumpMap: titaniumGrain,
     bumpScale: 0.0022,
-    clearcoat: 0.08,
-    clearcoatRoughness: 0.35,
     envMapIntensity: initCase.envMapIntensity,
   })
   const bezelGasket = new T.MeshStandardMaterial({
@@ -96,35 +95,31 @@ export function makeIwatch(initialCase: CaseFinish = 'natural', initialBand: Ban
     envMapIntensity: 0.5,
   })
   const sapphireGlass = new T.MeshPhysicalMaterial({
+    envMap: environment,
     color: 0xffffff,
     transparent: true,
-    opacity: 0.14,
+    opacity: 0.1,
     metalness: 0,
     roughness: 0.03,
-    clearcoat: 1,
-    clearcoatRoughness: 0.03,
     ior: 1.77,
-    reflectivity: 1,
     envMapIntensity: 1.35,
     depthWrite: false,
   })
   const oledBezel = new T.MeshPhysicalMaterial({
+    envMap: environment,
     color: 0x020305,
     metalness: 0,
     roughness: 0.04,
-    clearcoat: 1,
-    clearcoatRoughness: 0.03,
     ior: 1.77,
-    envMapIntensity: 0.65,
+    envMapIntensity: 0.38,
   })
   const oledScreen = new T.MeshPhysicalMaterial({
+    envMap: environment,
     color: 0x000000,
     emissive: 0xffffff,
     emissiveIntensity: 1.0,
     metalness: 0,
     roughness: 0.05,
-    clearcoat: 0.35,
-    clearcoatRoughness: 0.05,
     ior: 1.77,
     envMapIntensity: 0.18,
     toneMapped: false,
@@ -154,8 +149,8 @@ export function makeIwatch(initialCase: CaseFinish = 'natural', initialBand: Ban
     roughness: 0.2,
     envMapIntensity: 1.0,
   })
-  const orangeAccent = new T.MeshPhysicalMaterial({
-    color: 0xe04a16,
+  const buttonAccent = new T.MeshPhysicalMaterial({
+    color: initBand.color,
     metalness: 0.18,
     roughness: 0.28,
     clearcoat: 0.25,
@@ -168,7 +163,9 @@ export function makeIwatch(initialCase: CaseFinish = 'natural', initialBand: Ban
     roughness: 0.62,
     bumpMap: elastomerGrain,
     bumpScale: 0.0025,
-    sheen: 0.32,
+    ior: 1.43,
+    specularIntensity: 0.46,
+    sheen: 0.05,
     sheenRoughness: 0.72,
     sheenColor: new T.Color(initBand.sheen),
     envMapIntensity: 0.55,
@@ -239,6 +236,7 @@ export function makeIwatch(initialCase: CaseFinish = 'natural', initialBand: Ban
       bandProgress = reducedMotion ? 1 : Math.min(1, bandProgress + seconds / 0.45)
       const t = T.MathUtils.smootherstep(bandProgress, 0, 1)
       bandSilicone.color.lerpColors(bandFrom.color, bandTo.color, t)
+      buttonAccent.color.copy(bandSilicone.color)
       bandSilicone.sheenColor.lerpColors(bandFrom.sheen, bandTo.sheen, t)
       changed = true
     }
@@ -286,8 +284,8 @@ export function makeIwatch(initialCase: CaseFinish = 'natural', initialBand: Ban
         part.material = engraving
       } else if (BACK_SCREWS.has(part.name)) {
         part.material = screwMetal
-      } else if (ORANGE_ACCENTS.has(part.name)) {
-        part.material = orangeAccent
+      } else if (BAND_ACCENTS.has(part.name)) {
+        part.material = buttonAccent
       } else if (BAND_SILICONE.has(part.name)) {
         part.material = bandSilicone
       } else {

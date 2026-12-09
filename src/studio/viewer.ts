@@ -29,7 +29,7 @@ export function startViewer(
 
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(32, 1, 0.1, 180)
-  lightStudio(renderer, scene)
+  const environment = lightStudio(renderer, scene)
 
   const savedCase = readPreference('case')
   const initialCase: CaseFinish =
@@ -38,7 +38,7 @@ export function startViewer(
   const initialBand: BandColor =
     savedBand && Object.prototype.hasOwnProperty.call(bandColors, savedBand) ? (savedBand as BandColor) : 'red'
 
-  const device = makeIwatch(initialCase, initialBand)
+  const device = makeIwatch(initialCase, initialBand, environment)
   scene.add(device.model)
 
   const caseButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.swatch[data-case]'))
