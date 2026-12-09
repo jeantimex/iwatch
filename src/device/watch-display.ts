@@ -1,20 +1,22 @@
 // Geometry and motion ported from ElenixOS eos_bubble_grid.c (Apache-2.0).
 // This TypeScript port uses floating-point texture coordinates and Canvas rendering.
 import * as T from 'three'
+import atlasUrl from '../assets/watch-app-icons.png'
 import { makeMenuEditor } from './menu-editor'
 
+// Atlas order follows these rows. Artwork: Apple Watch User Guide, Apps included with Apple Watch.
 const rows = [
-  ['#48c9d2', '#ff375f', '#a4e520', '#8094a9'],
-  ['#ff9500', '#35c759', '#149bff', '#35c759', '#487aff'],
-  ['#48c9d2', '#ff375f', '#a4e520', '#8094a9'],
-  ['#1398ff', '#ff9500', '#f2f5fa', '#ff9500', '#32b8fc'],
-  ['#ff9500', '#40abea', '#ff9500', '#32b8fc'],
-  ['#487aff', '#1398ff', '#e8edf1', '#ff375f', '#35c759'],
-  ['#ff453a', '#487aff', '#48c9d2', '#a4e520'],
+  ['App Store', 'Podcasts', 'Home', 'Wallet'],
+  ['Audiobooks', 'Phone', 'Mail', 'Messages', 'Camera Remote'],
+  ['Mindfulness', 'Activity', 'Workout', 'Settings'],
+  ['Weather', 'Timers', 'Calendar', 'Stopwatch', 'Calculator'],
+  ['World Clock', 'Maps', 'Alarms', 'Tides'],
+  ['Sleep', 'Depth', 'Compass', 'Music', 'Noise'],
+  ['Heart Rate', 'Shortcuts', 'Photos', 'Voice Memos'],
 ]
 const { clamp } = T.MathUtils
-const grid = rows.flatMap((colors, row) =>
-  colors.map((color, column) => ({ color, row, x: (column - (colors.length - 1) / 2) * 92 })),
+const grid = rows.flatMap((names, row) =>
+  names.map((name, column) => ({ name, row, x: (column - (names.length - 1) / 2) * 92 })),
 )
 const halfHeight = (grid[grid.length - 1].row * 80) / 2
 const horizontalExtent = Math.max(...grid.map((node) => Math.abs(node.x)))
@@ -82,7 +84,62 @@ export function makeWatchDisplay() {
   texture.repeat.set(0.95, 1.005)
   texture.anisotropy = 8
 
-  const editor = makeMenuEditor(grid)
+  const atlas = new Image()
+  atlas.src = atlasUrl
+  const ready = atlas.decode()
+  const weekdayFormat = new Intl.DateTimeFormat(undefined, { weekday: 'short' })
+  const calendar = document.createElement('canvas')
+  calendar.width = calendar.height = 128
+  let dayStart = 0, nextDay = 0
+  function refreshCalendar() {
+    const now = Date.now()
+    if (now >= dayStart && now < nextDay) return false
+    const date = new Date(now)
+    const face = calendar.getContext('2d')!
+    face.clearRect(0, 0, 128, 128)
+    face.fillStyle = '#fff'
+    face.beginPath()
+    face.arc(64, 64, 64, 0, 2 * Math.PI)
+    face.fill()
+    face.textAlign = 'center'
+    face.fillStyle = '#e53434'
+    face.font = '600 27px system-ui'
+    face.fillText(weekdayFormat.format(date), 64, 34, 92)
+    face.fillStyle = '#111'
+    face.font = '400 72px system-ui'
+    face.fillText(String(date.getDate()), 64, 100)
+    dayStart = date.setHours(0, 0, 0, 0)
+    nextDay = date.setDate(date.getDate() + 1)
+    return true
+  }
+  refreshCalendar()
+  function drawApp(
+    ctx: CanvasRenderingContext2D,
+    id: number,
+    x: number,
+    y: number,
+    rx: number,
+    ry: number,
+  ) {
+    if (grid[id].name === 'Calendar') {
+      ctx.drawImage(calendar, x - rx, y - ry, 2 * rx, 2 * ry)
+      return
+    }
+    if (!atlas.naturalWidth) return
+    const tile = atlas.naturalWidth / 8
+    ctx.drawImage(
+      atlas,
+      (id % 8) * tile,
+      Math.floor(id / 8) * tile,
+      tile,
+      tile,
+      x - rx,
+      y - ry,
+      2 * rx,
+      2 * ry,
+    )
+  }
+  const editor = makeMenuEditor(grid, drawApp)
   let holdTimer: number | undefined
   let goalX = 0,
     goalY = 0
@@ -123,19 +180,12 @@ export function makeWatchDisplay() {
     ctx.fillStyle = '#000'
     ctx.fillRect(-207, -252.5, 414, 505)
     const blend = immediate ? 1 : -Math.expm1(-seconds / 0.032)
-    const resting = !dragging && x === goalX && y === goalY
     animating = false
     positions().forEach((point, i) => {
       const hiddenAtEdge = Math.abs(point.x) > 120 || Math.abs(point.y) > 150
       const threshold = hiddenAtEdge ? 3 : 2
       // Fade out the last few pixels instead of removing a visible disk.
-      if (resting) {
-        point.x = Math.round(point.x)
-        point.y = Math.round(point.y)
-        point.radius = point.radius < threshold ? 0 : Math.floor(point.radius)
-      } else {
-        point.radius *= T.MathUtils.smoothstep(point.radius, threshold - 0.5, threshold + 1)
-      }
+      point.radius *= T.MathUtils.smoothstep(point.radius, threshold - 0.5, threshold + 1)
       const bubble = displayed[i]
       for (const key of ['x', 'y', 'radius'] as const) {
         const delta = point[key] - bubble[key]
@@ -164,8 +214,7 @@ export function makeWatchDisplay() {
       if (radius < 0.1) return
       ctx.beginPath()
       ctx.ellipse(x, y, radius * 0.95, radius, 0, 0, 2 * Math.PI)
-      ctx.fillStyle = grid[editor.order[i]].color
-      ctx.fill()
+      drawApp(ctx, editor.order[i], x, y, radius * 0.95, radius)
       if (i === pressedIcon && pressAmount > 0) {
         ctx.fillStyle = `rgb(0 0 0 / ${0.3 * pressAmount})`
         ctx.fill()
@@ -177,6 +226,7 @@ export function makeWatchDisplay() {
   draw(0, true)
   return {
     texture,
+    ready: ready.then(() => draw(0, true)),
     get editing() {
       return editor.active
     },
@@ -259,6 +309,7 @@ export function makeWatchDisplay() {
       dragging = false
     },
     update(seconds: number, reducedMotion: boolean) {
+      if (refreshCalendar()) animating = true
       if (editor.active || editProgress > 0) {
         const target = Number(editor.active)
         editProgress = reducedMotion

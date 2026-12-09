@@ -2,9 +2,19 @@ import { readPreference, savePreference } from '../preferences'
 
 type Point = { x: number; y: number }
 type Bubble = Point & { radius: number }
-type Slot = { x: number; row: number; color: string }
+type Slot = { x: number; row: number; name: string }
 
-export function makeMenuEditor(slots: Slot[]) {
+export function makeMenuEditor(
+  slots: Slot[],
+  drawApp: (
+    ctx: CanvasRenderingContext2D,
+    id: number,
+    x: number,
+    y: number,
+    rx: number,
+    ry: number,
+  ) => void,
+) {
   const original = slots.map((_, i) => i)
   let order = original.slice()
   try {
@@ -17,6 +27,18 @@ export function makeMenuEditor(slots: Slot[]) {
       order = saved
   } catch {
     /* Use the original menu if a saved layout is unreadable. */
+  }
+  // Older saved arrangements can have a clock app in Calendar's home slot.
+  // Apply the swap once so subsequent manual rearrangements still persist.
+  if (!readPreference('calendar-center-applied')) {
+    const center = slots.findIndex(slot => slot.name === 'Calendar')
+    const calendar = order.indexOf(center)
+    const occupant = slots[order[center]]?.name
+    if (calendar >= 0 && ['World Clock', 'Stopwatch', 'Timers', 'Alarms'].includes(occupant)) {
+      ;[order[calendar], order[center]] = [order[center], order[calendar]]
+      savePreference('menu-order', JSON.stringify(order))
+    }
+    savePreference('calendar-center-applied', '1')
   }
   let active = false,
     offset = 0,
@@ -123,7 +145,7 @@ export function makeMenuEditor(slots: Slot[]) {
     ctx.translate(x, y)
     ctx.scale(0.95, 1)
     ctx.rotate(0.055 * jiggle * Math.sin(angle))
-    circle(ctx, 0, 0, radius, slots[order[index]].color)
+    drawApp(ctx, order[index], 0, 0, radius, radius)
     ctx.globalAlpha = mix
     ctx.scale(radius / 35, radius / 35)
     circle(ctx, -26, -26, 11, '#fafafa')
@@ -261,7 +283,7 @@ export function makeMenuEditor(slots: Slot[]) {
       ctx.font = '700 29px system-ui'
       ctx.fillText('Are you sure you', 0, -105)
       ctx.fillText('want to delete', 0, -70)
-      ctx.fillText(`?App ${order[pendingDelete] + 1}??`, 0, -35)
+      ctx.fillText(`\u201c${slots[order[pendingDelete]].name}\u201d?`, 0, -35, 350)
       for (const { label, top, action: choice } of buttons) {
         ctx.save()
         ctx.beginPath()

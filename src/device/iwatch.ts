@@ -247,7 +247,10 @@ export function makeIwatch(initialCase: CaseFinish = 'natural', initialBand: Ban
   }
 
   const display = makeWatchDisplay()
-  const ready = loader.loadAsync(`${base}models/apple-watch-ultra-3.gltf`).then((gltf) => {
+  const ready = Promise.all([
+    loader.loadAsync(`${base}models/apple-watch-ultra-3.gltf`),
+    display.ready,
+  ]).then(([gltf]) => {
     oledScreen.map = display.texture
     oledScreen.emissiveMap = display.texture
     oledScreen.needsUpdate = true
