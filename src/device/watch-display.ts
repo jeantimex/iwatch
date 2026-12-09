@@ -1,6 +1,7 @@
 // Geometry and motion ported from ElenixOS eos_bubble_grid.c (Apache-2.0).
 // This TypeScript port uses floating-point texture coordinates and Canvas rendering.
 import * as T from 'three'
+import { makeMenuEditor } from './menu-editor'
 
 const rows = [
   ['#48c9d2', '#ff375f', '#a4e520', '#8094a9'],
@@ -81,6 +82,8 @@ export function makeWatchDisplay() {
   texture.repeat.set(0.95, 1.005)
   texture.anisotropy = 8
 
+  const editor = makeMenuEditor(grid)
+  let holdTimer: number | undefined
   let goalX = 0,
     goalY = 0
   let x = 0,
@@ -92,7 +95,9 @@ export function makeWatchDisplay() {
     travelY = 0
   let pressedIcon = -1
   function positions() {
-    const points = grid.map((node) => visual(node.x + x, node.row * 80 - halfHeight + y))
+    const points = editor.order.map((_, i) =>
+      visual(grid[i].x + x, grid[i].row * 80 - halfHeight + y),
+    )
     // Keep the larger bubbles' silhouettes. As a side bubble runs out of
     // space, its available radius falls continuously to zero.
     const bySize = [...points].sort((a, b) => b.radius - a.radius)
@@ -111,6 +116,8 @@ export function makeWatchDisplay() {
   // Display geometry is independent of pointer event frequency. A short
   // time-based filter also eases clearance changes as neighboring bubbles pass.
   const displayed = positions()
+  const normalPose = displayed.map((bubble) => ({ ...bubble }))
+  let editProgress = 0
   let animating = true
   function draw(seconds: number, immediate = false) {
     ctx.fillStyle = '#000'
@@ -153,10 +160,11 @@ export function makeWatchDisplay() {
           y += dy * pull
         }
       }
+      normalPose[i] = { x, y, radius }
       if (radius < 0.1) return
       ctx.beginPath()
       ctx.ellipse(x, y, radius * 0.95, radius, 0, 0, 2 * Math.PI)
-      ctx.fillStyle = grid[i].color
+      ctx.fillStyle = grid[editor.order[i]].color
       ctx.fill()
       if (i === pressedIcon && pressAmount > 0) {
         ctx.fillStyle = `rgb(0 0 0 / ${0.3 * pressAmount})`
@@ -169,9 +177,27 @@ export function makeWatchDisplay() {
   draw(0, true)
   return {
     texture,
+    get editing() {
+      return editor.active
+    },
+    scrollEditor(amount: number) {
+      editor.scroll(amount)
+    },
+    finishEditing() {
+      clearTimeout(holdTimer)
+      editor.finish()
+      displayed.splice(0, displayed.length, ...positions())
+      animating = true
+    },
     press(uv: T.Vector2) {
       const px = (uv.x - 0.5) * texture.repeat.x * canvas.width
       const py = (uv.y - 0.5) * texture.repeat.y * canvas.height
+      clearTimeout(holdTimer)
+      if (editor.active) {
+        editor.press({ x: px, y: py })
+        return
+      }
+      if (editProgress > 0) return
       pressedIcon = -1
       let largest = 0
       displayed.forEach((bubble, i) => {
@@ -184,6 +210,13 @@ export function makeWatchDisplay() {
           pressedIcon = i
         }
       })
+      if (pressedIcon >= 0) {
+        holdTimer = window.setTimeout(() => {
+          editor.enter(pressedIcon, { x: px, y: py })
+          pressedIcon = -1
+          pressAmount = pressTarget = 0
+        }, 650)
+      }
       travelX = travelY = 0
       pressTarget = Number(pressedIcon >= 0)
       animating = true
@@ -191,6 +224,12 @@ export function makeWatchDisplay() {
     pan(du: number, dv: number) {
       const dx = du * texture.repeat.x * canvas.width
       const dy = dv * texture.repeat.y * canvas.height
+      clearTimeout(holdTimer)
+      if (editor.active) {
+        editor.move(dx, dy)
+        return
+      }
+      if (editProgress > 0) return
       travelX += dx
       travelY += dy
       if (Math.max(Math.abs(travelX), Math.abs(travelY)) > 12) pressTarget = 0
@@ -199,20 +238,41 @@ export function makeWatchDisplay() {
       y = drag(y + dy, halfHeight)
       animating = true
     },
-    release() {
+    release(commit = true) {
+      clearTimeout(holdTimer)
+      if (editor.active) {
+        editor.release(commit)
+        return
+      }
       pressTarget = 0
       animating = true
-      if (!dragging) return
+      if (!dragging || !editor.order.length) return
       // Choose both axes from one occupied honeycomb slot, including partial rows.
       const distance = (node: (typeof grid)[number]) =>
         Math.hypot(node.x + x, node.row * 80 - halfHeight + y)
-      const node = grid.reduce((a, b) => (distance(a) <= distance(b) ? a : b))
+      const node = grid
+        .slice(0, editor.order.length)
+        .reduce((a, b) => (distance(a) <= distance(b) ? a : b))
       goalX = -node.x
       goalY = halfHeight - node.row * 80
       animating = true
       dragging = false
     },
     update(seconds: number, reducedMotion: boolean) {
+      if (editor.active || editProgress > 0) {
+        const target = Number(editor.active)
+        editProgress = reducedMotion
+          ? target
+          : clamp(editProgress + ((editor.active ? 1 : -1) * seconds) / 0.3, 0, 1)
+        // Refresh destinations after a reorder or deletion before blending back.
+        if (!editor.active) draw(0, true)
+        if (editProgress > 0) {
+          const mix = T.MathUtils.smoothstep(editProgress, 0, 1)
+          editor.draw(ctx, seconds, reducedMotion, mix, normalPose)
+          texture.needsUpdate = true
+        }
+        return true
+      }
       const moving = !dragging && (x !== goalX || y !== goalY)
       if (!moving && !animating && pressAmount === pressTarget) return false
       // Match the widget's 22% attack and 18% release per 16 ms tick.

@@ -127,7 +127,7 @@ export function startViewer(
     press = new T.Vector2()
   let tap = false
   let faceDrag: { id: number; move: (event: PointerEvent) => void } | undefined
-  function aimAtPointer(event: PointerEvent) {
+  function aimAtPointer(event: MouseEvent) {
     const rect = canvas.getBoundingClientRect()
     ray.setFromCamera(new T.Vector2(
       2 * (event.clientX - rect.left) / rect.width - 1,
@@ -135,14 +135,33 @@ export function startViewer(
     ), camera)
   }
 
+  const crownMeshes = new Set(['obj_34', 'obj_35', 'obj_36', 'obj_37', 'obj_38', 'obj_39', 'obj_40'])
+  let crownGesture: { id: number; start: number; last: number; turned: boolean } | undefined
+  canvas.addEventListener('wheel', (e) => {
+    if (!device.display.editing) return
+    aimAtPointer(e)
+    const hit = ray.intersectObject(device.model)[0]
+    if (!hit || !(crownMeshes.has(hit.object.name) || hit.object.name === 'obj_42')) return
+    e.preventDefault()
+    e.stopImmediatePropagation()
+    device.display.scrollEditor(e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 505 : 1))
+  }, { capture: true, passive: false })
   canvas.addEventListener('pointerdown', (event) => {
-    if (faceDrag) {
+    if (faceDrag || crownGesture) {
       event.stopImmediatePropagation()
       return
     }
     if (!event.isPrimary || event.button !== 0) return
     aimAtPointer(event)
     const hit = ray.intersectObject(device.model)[0]
+    if (device.display.editing && hit && crownMeshes.has(hit.object.name)) {
+      crownGesture = { id: event.pointerId, start: event.clientY, last: event.clientY, turned: false }
+      orbit.stop()
+      tap = false
+      canvas.setPointerCapture(event.pointerId)
+      event.stopImmediatePropagation()
+      return
+    }
     if (!(hit?.object instanceof T.Mesh) || hit.object.name !== 'obj_42' || !hit.face || !hit.uv) return
     const mesh = hit.object
     const indices = [hit.face.a, hit.face.b, hit.face.c]
@@ -178,12 +197,27 @@ export function startViewer(
     event.stopImmediatePropagation()
   }, true)
   canvas.addEventListener('pointermove', (e) => {
+    if (crownGesture?.id === e.pointerId) {
+      if (Math.abs(e.clientY - crownGesture.start) > 4) crownGesture.turned = true
+      if (crownGesture.turned) {
+        device.display.scrollEditor(2 * (e.clientY - crownGesture.last))
+        crownGesture.last = e.clientY
+      }
+    }
     if (faceDrag?.id === e.pointerId) faceDrag.move(e)
   })
   const endFaceDrag = (e: PointerEvent) => {
+    if (crownGesture?.id === e.pointerId) {
+      if (e.type === 'pointerup' && !crownGesture.turned) {
+        device.display.finishEditing()
+        reflection.invalidate()
+        viewDirty = true
+      }
+      crownGesture = undefined
+    }
     if (faceDrag?.id !== e.pointerId) return
     faceDrag = undefined
-    device.display.release()
+    device.display.release(e.type === 'pointerup')
   }
   canvas.addEventListener('pointerup', endFaceDrag)
   canvas.addEventListener('pointercancel', endFaceDrag)
