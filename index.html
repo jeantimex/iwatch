@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <meta name="theme-color" content="#e3e9ef" />
     <link rel="icon" href="/iwatch/favicon.ico" type="image/x-icon" />
-    <title>iWatch · 3D</title>
-    <script type="module" crossorigin src="/iwatch/assets/index-YcfFIdkh.js"></script>
-    <link rel="stylesheet" crossorigin href="/iwatch/assets/index-oJSN6KGZ.css">
+    <title>iWatch · 3D</title>
+    <script type="module" crossorigin src="/iwatch/assets/index-B_mvm2NK.js"></script>
+    <link rel="stylesheet" crossorigin href="/iwatch/assets/index--WLPTk2S.css">
   </head>
   <body>
     <div class="startup" id="startup" role="status" aria-label="Loading iWatch">
@@ -40,6 +40,14 @@
           <h1 id="product-name">iWatch 3D</h1>
           <p>Apple Watch Ultra 3 <span>/</span> <span id="edition-year">2025</span></p>
           <div class="finish-rows">
+            <div class="finish-row">
+              <span class="finish-label" id="shape-label">Shape</span>
+              <div class="shape-switch" role="group" aria-labelledby="shape-label">
+                <button type="button" data-shape="rectangle" aria-pressed="true">Rectangle</button>
+                <button type="button" data-shape="round" aria-pressed="false">Round</button>
+              </div>
+            </div>
+            <span id="shape-error" role="status" hidden></span>
             <div class="finish-row">
               <span class="finish-label" id="case-label">Case</span>
               <div class="finish" role="group" aria-labelledby="case-label">
@@ -112,38 +120,6 @@
                   title="Navy"
                   aria-pressed="false"
                 ></button>
-                <button
-                  type="button"
-                  class="swatch"
-                  data-band="ice-blue"
-                  aria-label="Ice Blue"
-                  title="Ice Blue"
-                  aria-pressed="false"
-                ></button>
-                <button
-                  type="button"
-                  class="swatch"
-                  data-band="green"
-                  aria-label="Neon Green"
-                  title="Neon Green"
-                  aria-pressed="false"
-                ></button>
-                <button
-                  type="button"
-                  class="swatch"
-                  data-band="yellow"
-                  aria-label="Yellow"
-                  title="Yellow"
-                  aria-pressed="false"
-                ></button>
-                <button
-                  type="button"
-                  class="swatch"
-                  data-band="white"
-                  aria-label="White"
-                  title="White"
-                  aria-pressed="false"
-                ></button>
               </div>
             </div>
           </div>
@@ -183,6 +159,6 @@
           <span>jeantimex/iwatch</span>
         </a>
       </section>
-    </main>
+    </main>
   </body>
 </html>
