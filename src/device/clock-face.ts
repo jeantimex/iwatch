@@ -1,23 +1,21 @@
 import { shapeTransitionSeconds } from './round-grid'
 import { readPreference, savePreference } from '../preferences'
 
-import dialUrl from '../assets/simple-dial.png'
+import { htmlDial, WatchHTML } from './watch-html'
 
-const dialPlate = new Image()
-dialPlate.src = dialUrl
 interface FaceOption {
   id: string
   name: string
   style: string
   background?: string
-  draw(ctx: CanvasRenderingContext2D, radius: number, now: Date): void
+  dialStyle: number
 }
 
 const simpleFaces: FaceOption[] = ['Minimal', 'Hour marks', 'Minute track'].map((style, index) => ({
   id: ['simple-minimal', 'simple-hour', 'simple-minute'][index],
   name: 'Simple',
   style,
-  draw: (ctx, radius, now) => drawDial(ctx, radius, index, now),
+  dialStyle: index,
 }))
 
 const colors = [
@@ -31,90 +29,22 @@ const colorTemplate: FaceOption = {
   name: 'Color',
   style: 'Blue',
   background: '#2293f9',
-  draw(ctx, radius, now) {
-    ctx.save()
-    // In the reference the second hand spans 157 px on a 350 px wide field.
-    ctx.scale(radius / 157, radius / 157)
-    ctx.shadowColor = 'rgba(0,0,0,0.32)'
-    ctx.shadowBlur = radius * 0.018
-    ctx.shadowOffsetY = radius * 0.006
-    drawHands(ctx, now, '#ff870a')
-    ctx.restore()
-  },
+  dialStyle: 0,
 }
 
-function paintFace(ctx: CanvasRenderingContext2D, face: FaceOption, radius: number, now: Date,
+function drawButton(ctx: WatchHTML, label: string, y: number, width: number, height: number, color = '#303033') {
+  ctx.button(label, 0, y, width, height, color)
+}
+
+function paintFace(ctx: WatchHTML, face: FaceOption, radius: number, now: Date,
   width: number, height: number, round: boolean, borderOpacity = 0) {
-  const outline = new Path2D()
-  if (round) outline.arc(0, 0, Math.min(width, height) / 2, 0, 2 * Math.PI)
-  else outline.roundRect(-width / 2, -height / 2, width, height, Math.min(width, height) * 0.23)
-  if (face.background) {
-    ctx.fillStyle = face.background
-    ctx.fill(outline)
-  }
-  face.draw(ctx, radius, now)
-  if (borderOpacity > 0) {
-    ctx.strokeStyle = `rgb(84 84 88 / ${borderOpacity})`
-    ctx.lineWidth = 2
-    ctx.stroke(outline)
-  }
-}
-
-export function drawDial(ctx: CanvasRenderingContext2D, radius: number, style: number, now: Date) {
-  ctx.save()
-  // Coordinates are in reference-image pixels, with the pivot at the origin.
-  ctx.scale(radius / 157, radius / 157)
-  if (style === 2 && dialPlate.complete && dialPlate.naturalWidth) {
-    ctx.drawImage(dialPlate, -160, -160, 320, 320)
-  } else if (style > 0) {
-    ctx.strokeStyle = '#b3b3b3'
-    ctx.lineWidth = 5
-    ctx.lineCap = 'round'
-    for (let i = 0; i < 12; i++) {
-      ctx.save()
-      ctx.rotate(i * Math.PI / 6)
-      ctx.beginPath()
-      ctx.moveTo(0, -105)
-      ctx.lineTo(0, -128)
-      ctx.stroke()
-      ctx.restore()
-    }
-  }
-
-  drawHands(ctx, now, '#f76a48')
-  ctx.restore()
-}
-
-function drawHands(ctx: CanvasRenderingContext2D, now: Date, secondColor: string) {
-  function stroke(from: number, to: number, width: number, color: string) {
-    ctx.strokeStyle = color
-    ctx.lineWidth = width
-    ctx.beginPath()
-    ctx.moveTo(0, -from)
-    ctx.lineTo(0, -to)
-    ctx.stroke()
-  }
-  function hand(turn: number, tip: number) {
-    ctx.save()
-    ctx.rotate(2 * Math.PI * turn)
-    ctx.lineCap = 'round'
-    stroke(0, 26, 4, '#fff')
-    stroke(23, tip - 6.5, 13, '#fff')
-    ctx.restore()
-  }
-  const seconds = now.getSeconds()
-  const minutes = now.getMinutes() + seconds / 60
-  hand((now.getHours() + minutes / 60) / 12, 84)
-  hand(minutes / 60, 145)
-  ctx.rotate(2 * Math.PI * seconds / 60)
-  ctx.lineCap = 'butt'
-  stroke(-26, 157, 1.6, secondColor)
-  for (const [r, color] of [[6.8, '#e0d7d4'], [5.7, secondColor], [2.9, '#080808']] as const) {
-    ctx.fillStyle = color
-    ctx.beginPath()
-    ctx.arc(0, 0, r, 0, 2 * Math.PI)
-    ctx.fill()
-  }
+  if (round) width = height = Math.min(width, height)
+  const el = ctx.place('article', 'watch-face', -width/2, -height/2, width, height)
+  el.setAttribute('aria-label', face.name)
+  el.style.background = face.background ?? 'transparent'
+  el.style.borderRadius = round ? '50%' : Math.min(width, height) * 0.23 + 'px'
+  el.style.outline = borderOpacity ? '2px solid rgb(84 84 88 / ' + borderOpacity + ')' : ''
+  htmlDial(el, radius, face.dialStyle, now, face.background ? '#ff870a' : '#f76a48')
 }
 
 // Retarget from the last painted value so a second gesture can reverse mid-flight.
@@ -140,47 +70,101 @@ function animatedValue(initial: number) {
 
 export function makeClockFace() {
   const savedColor = readPreference('clock-color')
-  let colorIndex = Math.max(0, colors.findIndex(([name]) => name === savedColor))
-  const colorFace = { ...colorTemplate, background: colors[colorIndex][1] }
-  const faces = [...simpleFaces, colorFace]
+  const colorFace = { ...colorTemplate, background: colors.find(([name]) => name === savedColor)?.[1] ?? colors[0][1] }
+  const faces: FaceOption[] = [...simpleFaces, colorFace]
+  const gallery = [simpleFaces[2], colorTemplate]
   const savedId = readPreference('clock-face')
   const savedStyle = readPreference('simple-style') ?? 'Minute track'
   let selected = faces.findIndex(face => face.id === savedId)
   if (selected < 0) selected = faces.findIndex(face => face.name === 'Simple' && face.style === savedStyle)
   if (selected < 0) selected = faces.findIndex(face => face.id === 'simple-minute')
+  try {
+    const saved = JSON.parse(readPreference('clock-collection') ?? 'null')
+    if (Array.isArray(saved?.faces)) {
+      const restored: FaceOption[] = []
+      for (const entry of saved.faces) {
+        const template = [...simpleFaces, colorTemplate].find(face => face.id === entry?.id)
+        if (template) restored.push(template.background
+          ? { ...template, background: colors.find(([, hex]) => hex === entry.background)?.[1] ?? colors[0][1] }
+          : template)
+      }
+      faces.splice(0, faces.length, ...restored)
+      selected = Number.isInteger(saved.selected) ? Math.max(0, Math.min(saved.selected, faces.length - 1)) : 0
+    }
+  } catch { /* Use the original collection for older or unreadable preferences. */ }
   let preview = selected
-  let mode: 'closed' | 'face' | 'picker' | 'color' = 'closed'
+  let mode: 'closed' | 'face' | 'picker' | 'edit' | 'gallery' | 'remove' = 'closed'
+  let galleryIndex = 0
+  let pressX = 0, pressY = 0, unit = 400
   let editButtonY = 0, editButtonRadius = 0, pressedEdit = false
   let dx = 0, dy = 0, held = false
   const page = animatedValue(selected)
   const picker = animatedValue(0)
+  const editor = animatedValue(0)
   const size = animatedValue(0)
   let pageAtPress = selected, pagePitch = 1
   let lastSecond = -1
 
+  function persist() {
+    savePreference('clock-collection', JSON.stringify({
+      selected, faces: faces.map(({ id, background }) => ({ id, background })),
+    }))
+  }
+
+  function enterGallery() {
+    galleryIndex = 0
+    mode = 'gallery'
+    lastSecond = -1
+  }
+
+  function selectPreview() {
+    if (!faces[preview]) return enterGallery()
+    selected = preview
+    savePreference('clock-face', faces[selected].id)
+    if (faces[selected].name === 'Simple') savePreference('simple-style', faces[selected].style)
+    mode = 'face'
+    persist()
+    lastSecond = -1
+  }
+
   return {
     get active() { return mode !== 'closed' },
-    get editingColor() { return mode === 'color' },
-    turnColor(steps: number) {
-      colorIndex = Math.max(0, Math.min(colors.length - 1, colorIndex + steps))
-      colorFace.background = colors[colorIndex][1]
+    get editingFace() { return mode === 'edit' },
+    turnOption(steps: number) {
+      const face = faces[preview]
+      if (face.background) {
+        const index = colors.findIndex(([, hex]) => hex === face.background)
+        face.background = colors[Math.max(0, Math.min(colors.length - 1, index + steps))][1]
+      } else {
+        const index = simpleFaces.findIndex(option => option.id === face.id)
+        faces[preview] = simpleFaces[Math.max(0, Math.min(simpleFaces.length - 1, index + steps))]
+      }
       lastSecond = -1
     },
-    saveColor() {
-      savePreference('clock-color', colors[colorIndex][0])
-      mode = 'picker'
-      lastSecond = -1
+    handlePickerCrown() {
+      if (mode === 'edit' || mode === 'gallery' || mode === 'remove') {
+        persist()
+        mode = 'picker'
+        lastSecond = -1
+      } else if (mode === 'picker') {
+        selectPreview()
+      } else return false
+      return true
     },
     toggle() {
-      mode = mode === 'closed' ? 'face' : 'closed'
+      if (mode === 'closed') mode = faces.length ? 'face' : 'picker'
+      else mode = 'closed'
       picker.snap(0)
+      editor.snap(0)
       page.snap(selected)
       size.snap(0)
       preview = selected
       lastSecond = -1
     },
     press(x: number, y: number) {
-      pressedEdit = mode === 'picker' && faces[preview] === colorFace &&
+      pressX = x
+      pressY = y
+      pressedEdit = mode === 'picker' && !!faces[preview] &&
         Math.abs(x) <= editButtonRadius * 2.2 && Math.abs(y - editButtonY) <= editButtonRadius
       dx = dy = 0
       held = false
@@ -196,100 +180,146 @@ export function makeClockFace() {
     pan(x: number, y: number) {
       dx += x
       dy += y
-      if (mode === 'picker') {
-        page.snap(Math.max(0, Math.min(faces.length - 1, pageAtPress - dx / pagePitch)))
+      if (mode === 'picker' || mode === 'edit') {
+        const end = mode === 'picker' ? faces.length : faces.length - 1
+        if (Math.abs(dx) > Math.abs(dy)) page.snap(Math.max(0, Math.min(end, pageAtPress - dx / pagePitch)))
         lastSecond = -1
       }
     },
     release(commit: boolean) {
-      if (commit && mode === 'picker') {
-        if (Math.abs(dx) > 24 && Math.abs(dx) > Math.abs(dy)) {
-          preview = Math.max(0, Math.min(faces.length - 1, preview - Math.sign(dx)))
+      const swipe = Math.abs(dx) > 24 && Math.abs(dx) > Math.abs(dy)
+      const tap = !held && Math.hypot(dx, dy) < 12
+      if (commit && (mode === 'picker' || mode === 'edit')) {
+        if (swipe) {
+          if (mode === 'edit') persist()
+          const end = mode === 'picker' ? faces.length : faces.length - 1
+          preview = Math.max(0, Math.min(end, preview - Math.sign(dx)))
+        } else if (mode === 'picker' && dy < -32 && Math.abs(dy) > Math.abs(dx) && faces[preview]) {
+          mode = 'remove'
         } else if (!held && Math.hypot(dx, dy) < 12 && pressedEdit) {
-          mode = 'color'
-        } else if (!held && Math.hypot(dx, dy) < 12) {
-          selected = preview
-          savePreference('clock-face', faces[selected].id)
-          if (faces[selected].name === 'Simple') savePreference('simple-style', faces[selected].style)
-          mode = 'face'
+          mode = 'edit'
+        } else if (mode === 'picker' && tap) {
+          selectPreview()
         }
+      } else if (commit && mode === 'gallery') {
+        if (swipe) galleryIndex = Math.max(0, Math.min(gallery.length - 1, galleryIndex - Math.sign(dx)))
+        if (tap && Math.abs(pressX) < unit * 0.21 && Math.abs(pressY - unit * 0.33) < unit * 0.075) {
+          faces.push({ ...gallery[galleryIndex] })
+          preview = faces.length - 1
+          page.snap(preview)
+          mode = 'edit'
+          persist()
+        }
+      } else if (commit && mode === 'remove' && tap && Math.abs(pressX) < unit * 0.26) {
+        if (Math.abs(pressY) < unit * 0.075) {
+          faces.splice(preview, 1)
+          if (selected > preview) selected--
+          selected = Math.max(0, Math.min(selected, faces.length - 1))
+          preview = Math.max(0, Math.min(preview, faces.length - 1))
+          page.snap(preview)
+          persist()
+          mode = 'picker'
+        } else if (Math.abs(pressY - unit * 0.19) < unit * 0.075) mode = 'picker'
       }
       dx = dy = 0
       lastSecond = -1
     },
-    draw(ctx: CanvasRenderingContext2D, width: number, height: number, diameterRatio: number, seconds: number, reducedMotion: boolean, round: boolean) {
+    draw(ctx: WatchHTML, width: number, height: number, diameterRatio: number, seconds: number, reducedMotion: boolean, round: boolean) {
       const now = new Date()
       const targetRadius = Math.min(width, height) * diameterRatio / 2
       if (!size.value) size.snap(targetRadius)
       const resized = size.update(targetRadius, seconds, reducedMotion)
-      const zoomed = picker.update(mode === 'picker' ? 1 : 0, seconds, reducedMotion)
+      const browsing = mode === 'picker' || mode === 'gallery' || mode === 'remove'
+      const zoomed = picker.update(browsing ? 1 : 0, seconds, reducedMotion)
+      const edited = editor.update(mode === 'edit' ? 1 : 0, seconds, reducedMotion)
       const scrolled = dx === 0 && page.update(preview, seconds, reducedMotion)
-      if (!resized && !zoomed && !scrolled && lastSecond === now.getSeconds()) return false
+      if (!resized && !zoomed && !edited && !scrolled && lastSecond === now.getSeconds()) return false
       lastSecond = now.getSeconds()
-      ctx.fillStyle = '#000'
-      ctx.fillRect(-ctx.canvas.width / 2, -ctx.canvas.height / 2, ctx.canvas.width, ctx.canvas.height)
+      ctx.begin()
       const mix = picker.value
-      if (mode === 'color') {
-        const unit = Math.min(width, height)
-        const scale = unit * 0.61 / Math.max(width, height)
+      const edit = editor.value
+      unit = Math.min(width, height)
+      if (mode === 'gallery' || mode === 'remove') {
         ctx.save()
-        ctx.translate(-unit * 0.055, 0)
-        paintFace(ctx, colorFace, size.value * scale, now, width * scale, height * scale, round)
-        ctx.restore()
-        const first = Math.min(Math.max(colorIndex - 2, 0), colors.length - 5)
-        for (let i = first; i < first + 5; i++) {
-          ctx.beginPath()
-          ctx.arc(unit * 0.34, (i - first - 2) * unit * 0.076, unit * 0.024, 0, 2 * Math.PI)
-          ctx.fillStyle = colors[i][1]
-          ctx.fill()
-          if (i === colorIndex) {
-            ctx.strokeStyle = '#fff'
-            ctx.lineWidth = 2
-            ctx.stroke()
-          }
-        }
-        ctx.save()
-        ctx.fillStyle = '#fff'
         ctx.textAlign = 'center'
-        ctx.font = '600 19px system-ui'
-        ctx.fillText('Color', 0, -unit * 0.35)
-        ctx.font = '18px system-ui'
-        ctx.fillText(colors[colorIndex][0], 0, unit * 0.39)
+        ctx.fillStyle = '#fff'
+        ctx.font = '600 20px system-ui'
+        if (mode === 'gallery') {
+          const face = gallery[galleryIndex]
+          ctx.text(face.name, 0, -unit * 0.34)
+          const scale = unit * 0.49 / Math.max(width, height)
+          paintFace(ctx, face, size.value * scale, now, width * scale, height * scale, round, 1)
+          drawButton(ctx, 'Add', unit * 0.33, unit * 0.42, unit * 0.15)
+          ctx.fillStyle = '#bdbdc2'
+          ctx.text(galleryIndex > 0 ? '‹' : '', -unit * 0.37, 0)
+          ctx.text(galleryIndex < gallery.length - 1 ? '›' : '', unit * 0.37, 0)
+        } else {
+          ctx.text(faces[preview].name, 0, -unit * 0.24)
+          drawButton(ctx, 'Remove', 0, unit * 0.52, unit * 0.15, '#af2533')
+          drawButton(ctx, 'Cancel', unit * 0.19, unit * 0.52, unit * 0.15)
+        }
         ctx.restore()
-      } else if (mix === 0 && mode === 'face') {
+        return true
+      }
+      if (mix === 0 && edit === 0 && mode === 'face') {
         paintFace(ctx, faces[selected], size.value, now, width, height, round)
       } else {
         const radius = size.value * 0.81 / diameterRatio
-        pagePitch = radius * 1.65
-        const pitch = size.value * 2.3 * (1 - mix) + pagePitch * mix
-        const longestSide = round ? Math.min(width, height) : Math.max(width, height)
-        const scale = 1 - mix + mix * radius * 1.4 / longestSide
+        const pitch = size.value * 2.3 * (1 - mix) + width * 0.66 * mix
+        pagePitch = pitch
+        // Blend three poses of the same dial: full screen, picker, and color editor.
+        const scale = 1 + mix * (0.60 - 1)
+          + edit * (unit * 0.61 / Math.max(width, height) - 1)
         for (let i = 0; i < faces.length; i++) {
           ctx.save()
-          ctx.translate((i - page.value) * pitch, 0)
-          ctx.globalAlpha = i === preview ? 1 : mix
+          const lift = mode === 'picker' && i === preview && -dy > Math.abs(dx) ? Math.max(-unit * 0.24, dy) : 0
+          ctx.translate((i - page.value) * pitch - edit * unit * 0.055, lift)
+          ctx.globalAlpha = i === preview ? 1 : Math.min(1, mix + edit)
           paintFace(ctx, faces[i], size.value * scale, now, width * scale, height * scale, round, mix)
           ctx.restore()
         }
         ctx.save()
         ctx.globalAlpha = mix
         ctx.textAlign = 'center'
+        ctx.save()
+        ctx.translate((faces.length - page.value) * pitch, 0)
+        const cardWidth = (round ? unit : width) * 0.60
+        const cardHeight = (round ? unit : height) * 0.60
+        ctx.box(0, 0, cardWidth, cardHeight, 'transparent', round ? unit : unit * 0.14, '2px solid #545458')
+        drawButton(ctx, '+', 0, radius * 0.58, radius * 0.58)
+        ctx.restore()
         ctx.fillStyle = '#fff'
         ctx.font = '600 20px system-ui'
-        ctx.fillText(faces[preview].name, 0, -radius * 0.81)
+        ctx.text(faces[preview]?.name ?? 'New', 0, -height * 0.35)
         ctx.font = '17px system-ui'
-        if (faces[preview] === colorFace) {
-          editButtonY = radius * 0.91
-          editButtonRadius = radius * 0.12
-          ctx.beginPath()
-          ctx.roundRect(-editButtonRadius * 2.2, editButtonY - editButtonRadius,
-            editButtonRadius * 4.4, editButtonRadius * 2, editButtonRadius)
-          ctx.fillStyle = '#353538'
-          ctx.fill()
-          ctx.fillStyle = '#fff'
-          ctx.textBaseline = 'middle'
-          ctx.fillText('Edit', 0, editButtonY)
-        } else ctx.fillText(faces[preview].style, 0, radius * 0.91)
+        if (faces[preview]) {
+          editButtonY = height * 0.39
+          editButtonRadius = unit * 0.06
+          drawButton(ctx, 'Edit', editButtonY, editButtonRadius * 4.4, editButtonRadius * 2)
+        }
+        ctx.restore()
+      }
+      if (edit > 0 && faces[preview]) {
+        ctx.save()
+        ctx.globalAlpha = edit
+        const face = faces[preview]
+        const isColor = !!face.background
+        const count = isColor ? colors.length : simpleFaces.length
+        const index = isColor ? colors.findIndex(([, hex]) => hex === face.background) : simpleFaces.findIndex(option => option.id === face.id)
+        const visible = Math.min(5, count)
+        const first = Math.min(Math.max(index - 2, 0), count - visible)
+        for (let i = first; i < first + visible; i++) {
+          ctx.box(unit * 0.34, (i - first - (visible - 1) / 2) * unit * 0.076,
+            unit * 0.048, unit * 0.048, isColor ? colors[i][1] : '#737379', unit,
+            i === index ? '2px solid white' : '')
+
+        }
+        ctx.fillStyle = '#fff'
+        ctx.textAlign = 'center'
+        ctx.font = '600 19px system-ui'
+        ctx.text(isColor ? 'Color' : 'Style', 0, -unit * 0.35)
+        ctx.font = '18px system-ui'
+        ctx.text(isColor ? colors[index][0] : face.style, 0, unit * 0.39)
         ctx.restore()
       }
       return true

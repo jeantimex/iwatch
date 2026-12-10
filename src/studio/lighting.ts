@@ -24,7 +24,17 @@ export function lightStudio(renderer: T.WebGLRenderer, scene: T.Scene) {
     card(0.48, 5, new T.Vector3(-0.38, 0.3, 4.6), new T.Color(2.0, 2.05, 2.1), -0.55),
   ]
   const pmrem = new T.PMREMGenerator(renderer)
-  scene.environment = pmrem.fromScene(studio, 0.08).texture
+  // At this cube resolution a wider initial Gaussian exceeds the PMREM sample budget.
+  const initialBlur = 0.035
+  scene.environment = pmrem.fromScene(studio, initialBlur).texture
+  // A broad overhead strip is reflected by the rolled lip of the front crystal.
+  // Keep the straight-on reflection dark enough to read the OLED underneath.
+  studio.clear()
+  studio.background = new T.Color(0.025, 0.025, 0.03)
+  cards.push(card(12, 2.2, new T.Vector3(0, 4.2, 4.8), new T.Color(7, 7.1, 7.3)))
+  cards.push(card(9, 0.7, new T.Vector3(-0.45, 3.9, 4.5), new T.Color(19, 19.2, 19.5), -0.025))
+  cards.push(card(7, 2, new T.Vector3(-4, 3.8, 0.8), new T.Color(1.4, 1.45, 1.5)))
+  const crystalEnvironment = pmrem.fromScene(studio, initialBlur).texture
   pmrem.dispose()
   panel.dispose()
   for (const material of cards) material.dispose()
@@ -40,5 +50,5 @@ export function lightStudio(renderer: T.WebGLRenderer, scene: T.Scene) {
   key.shadow.radius = 2.2
   key.shadow.intensity = 0.78
   scene.add(key)
-  return scene.environment
+  return { environment: scene.environment, crystalEnvironment }
 }

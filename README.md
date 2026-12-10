@@ -7,9 +7,19 @@ Explore the Apple Watch Ultra 3 and Series 8 in an interactive Three.js viewer. 
   <img src="docs/round-watch-light.png" width="49%" alt="Round watch with a navy band and the app grid visible in the light studio">
 </p>
 
+## How HTML-in-Canvas draws the watch screen
+
+Both models run the same watch UI in a **576 × 576 logical space**. Each app icon is a reusable HTML button. The grid moves and scales its 96 × 96 CSS pixel box with a single transform. Calendar renders its date as text, and Clock renders its hands as HTML elements. The face picker and editor use the same drawing surface. [HTML components](src/device/watch-html.ts) · [Screen styles](src/device/watch-screen.css)
+
+When the layout changes, the UI calls `requestPaint()` on its drawable canvas. In the browser's paint event, `drawElementImage()` copies the HTML subtree into the canvas. Three.js then uploads that canvas as the OLED texture. The bitmap switches between **576 × 576 and 1152 × 1152** according to the projected pixel density. Zooming in can therefore reveal finer detail while the icons keep their logical positions. [Display renderer](src/device/watch-display.ts)
+
+During a rectangle-to-round transition, the mesh updates its texture coordinates as the bezel moves. The renderer keeps the previous bitmap at its original physical scale until the browser paints the new layout. This keeps the center icon steady while the outer icons move toward the new boundary. [Watch mesh](src/device/iwatch.ts) · [Circular grid](src/device/round-grid.ts)
+
+**Inspect an icon.** Open the demo in a browser with native HTML-in-Canvas support. Activate the Chrome DevTools element picker and click Calendar on the watch. It selects `button[data-app="Calendar"]`. Edit its background color in Styles to see the change on the OLED. The viewer projects the DOM through the same camera as the watch, so picking follows the display when you rotate it. [Viewer and hit testing](src/studio/viewer.ts)
+
 ## How the bubble grid works
 
-Follow Calendar, the gold circle in the diagrams. With the menu at rest, Calendar sits at the center and has a radius of **45.4 pixels**. Drag the menu one column to the right and Calendar gets smaller while its left neighbor grows into focus. Each app keeps its place in the list. Its distance from the center of the **face** determines where and how large it appears. All distances below are pixels in the display texture.
+Follow Calendar, the gold circle in the diagrams. With the menu at rest, Calendar sits at the center and has a radius of **45.4 pixels**. Drag the menu one column to the right and Calendar gets smaller while its left neighbor grows into focus. Each app keeps its place in the list. Its distance from the center of the **face** determines where and how large it appears. All distances below are logical display pixels.
 
 ### Place the slots on a honeycomb
 
@@ -44,7 +54,7 @@ The last two circles show why both size and position matter. The inner neighbor 
 
 Follow the gold circle through four drags of equal length. On the circular face it reaches the same size at the end of each drag. On the rectangle, look at the outer circles during a diagonal drag: their spacing changes as they approach a rounded corner.
 
-**Rounded rectangle.** The display texture is 414 × 505. The edge calculation first measures how far an icon lies beyond a central rounded rectangle with half-extents of 120 and 150 pixels and a corner radius of 50. The excess distance, eased near the core boundary, becomes a fringe factor from zero to one over the next 120 pixels. The base radius is multiplied by `1 − 0.94 × fringe`. The algorithm also compresses the x and y excess separately and adds a small inward pull, directed diagonally in the corners.
+**Rounded rectangle.** The rectangular layout uses a 414 × 505 reference area. The edge calculation first measures how far an icon lies beyond a central rounded rectangle with half-extents of 120 and 150 pixels and a corner radius of 50. The excess distance, eased near the core boundary, becomes a fringe factor from zero to one over the next 120 pixels. The base radius is multiplied by `1 − 0.94 × fringe`. The algorithm also compresses the x and y excess separately and adds a small inward pull, directed diagonally in the corners.
 
 After that compaction, a second distance controls the center magnification and spread. It follows a superellipse, whose relatively flat sides and rounded corners approximate the display outline.
 
@@ -78,8 +88,6 @@ On release, the viewer finds the **occupied logical slot** closest to the origin
 - **Press.** Hit testing uses the last painted centers and radii. When candidates overlap, the largest eligible bubble wins. At full press it shrinks by 8% and darkens. Neighbors within 140 pixels move up to eight pixels toward it, with less pull at greater distances.
 - **Edit.** Holding an icon for 650 ms enters edit mode. Both faces transition to a uniform staggered grid with a 35-pixel radius, about 81.9 pixels between columns, and 80 between rows. The held icon can lift to 1.5× size. Dragging it across a slot changes the app order and displaced neighbors ease into place. The Digital Crown scrolls the editor and a click finishes editing.
 - **Switch shapes.** The viewer records the current painted positions and radii, converts horizontal offsets to the new face's pixel pitch, and blends toward the new layout over 320 ms using smoothstep. The metal case and OLED mesh morph over the same interval. A centered icon stays anchored. A corner icon starts with its current clearance and gradually adopts the circular rim, avoiding a first-frame jump. Switching back midway starts from the visible frame.
-
-The grid is drawn on one canvas texture. The 3D viewer projects it onto the OLED and updates the UVs as the case morphs. You can trace each stage in the [display layout and gestures](src/device/watch-display.ts), [circular edge mapping](src/device/round-grid.ts), [menu editor](src/device/menu-editor.ts), and [watch mesh and screen projection](src/device/iwatch.ts).
 
 ## Credits
 

@@ -1,0 +1,128 @@
+.watch-texture-source {
+  width: 576px;
+  height: 576px;
+  transform-origin: 0 0;
+}
+.watch-icon > * {
+  pointer-events: none;
+}
+.watch-html {
+  position: relative;
+  overflow: hidden;
+  background: black;
+  color: white;
+  font-family: system-ui, sans-serif;
+}
+.watch-html > * {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  margin: 0;
+  box-sizing: border-box;
+}
+.watch-html button {
+  appearance: none;
+  padding: 0;
+  border: 0;
+  color: white;
+  font: 600 19px system-ui;
+}
+.watch-text {
+  white-space: nowrap;
+}
+.watch-icon {
+  width: 96px;
+  height: 96px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: transparent;
+}
+.watch-icon[data-app='Clock'] {
+  background-color: #28282b;
+}
+.watch-icon[data-app='Calendar'] {
+  background-color: white;
+  font-size: 96px;
+}
+.watch-icon small,
+.watch-icon strong {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  text-align: center;
+  line-height: 1;
+}
+.watch-icon small {
+  top: 8%;
+  color: #e53434;
+  font-size: 0.21em;
+  font-weight: 600;
+}
+.watch-icon strong {
+  top: 31%;
+  color: #111;
+  font-size: 0.56em;
+  font-weight: 400;
+}
+.watch-dial {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 320px;
+  height: 320px;
+  background-size: contain;
+}
+.watch-dial i {
+  display: block;
+  position: absolute;
+}
+.watch-marks i {
+  width: 5px;
+  height: 24px;
+  left: 157.5px;
+  top: 32px;
+  border-radius: 3px;
+  background: #b3b3b3;
+  transform-origin: 50% 128px;
+}
+.watch-hour,
+.watch-minute {
+  width: 4px;
+  left: 158px;
+  bottom: 160px;
+  height: 84px;
+  background: white;
+  border-radius: 2px;
+  transform-origin: center bottom;
+}
+.watch-minute {
+  height: 145px;
+}
+.watch-hour::before,
+.watch-minute::before {
+  content: '';
+  position: absolute;
+  left: -4.5px;
+  top: 0;
+  bottom: 20px;
+  width: 13px;
+  border-radius: 8px;
+  background: white;
+}
+.watch-second {
+  width: 1.6px;
+  height: 183px;
+  bottom: 134px;
+  left: 159.2px;
+  background: var(--second);
+  transform-origin: center 157px;
+}
+.watch-pin {
+  width: 13.6px;
+  height: 13.6px;
+  left: 153.2px;
+  top: 153.2px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #080808 29%, var(--second) 33% 57%, #e0d7d4 61%);
+}

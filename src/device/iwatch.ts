@@ -89,7 +89,7 @@ function makeMicroGrainTexture(size = 256, repeat = 10) {
   return texture
 }
 
-export function makeIwatch(initialCase: CaseFinish, initialBand: BandColor, environment: T.Texture) {
+export function makeIwatch(initialCase: CaseFinish, initialBand: BandColor, environment: T.Texture, crystalEnvironment: T.Texture) {
   const model = new T.Group()
   const base = import.meta.env.BASE_URL
   const loader = new GLTFLoader()
@@ -127,7 +127,7 @@ export function makeIwatch(initialCase: CaseFinish, initialBand: BandColor, envi
     depthWrite: false,
   })
   const frontCrystal = {
-    envMap: environment,
+    envMap: crystalEnvironment,
     metalness: 0,
     roughness: 0.04,
     ior: 1.77,
