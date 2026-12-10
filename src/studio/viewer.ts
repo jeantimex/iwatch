@@ -63,7 +63,7 @@ export function startViewer(
   const savedSeriesCase = readPreference('series8-case')
   let selectedSeriesCase: Series8Finish =
     savedSeriesCase && Object.prototype.hasOwnProperty.call(series8Finishes, savedSeriesCase)
-      ? savedSeriesCase as Series8Finish : 'aluminum-midnight'
+      ? savedSeriesCase as Series8Finish : 'aluminum-silver'
   const finishGroups = new Map<string, HTMLElement>()
   for (const id of Object.keys(series8Finishes) as Series8Finish[]) {
     const { group, name, color } = series8Finishes[id]
@@ -117,7 +117,7 @@ export function startViewer(
   const seriesBands = document.getElementById('series8-bands')!
   const loopButtons = Array.from(seriesBands.querySelectorAll<HTMLButtonElement>('[data-loop]'))
   const savedLoop = readPreference('series8-band')
-  let selectedLoop = loopButtons.find(button => button.dataset.loop === savedLoop)?.dataset.loop ?? 'Midnight'
+  let selectedLoop = loopButtons.find(button => button.dataset.loop === savedLoop)?.dataset.loop ?? 'Red'
   for (const button of loopButtons) {
     button.setAttribute('aria-pressed', String(button.dataset.loop === selectedLoop))
     button.onclick = () => {

@@ -80,16 +80,18 @@ function visual(x: number, y: number, round: boolean) {
 }
 
 export function makeWatchDisplay() {
+  const rectWidth = 414
+  const rectHeight = 505 * 1.005
   const canvas = document.createElement('canvas')
-  canvas.width = 414
-  canvas.height = 505
+  // Leave texture space around the grid for the larger Series 8 round crystal.
+  canvas.width = canvas.height = 512
   const ctx = canvas.getContext('2d')!
   ctx.translate(canvas.width / 2, canvas.height / 2)
   const texture = new T.CanvasTexture(canvas)
   texture.colorSpace = T.SRGBColorSpace
   texture.flipY = false
   texture.center.set(0.5, 0.5)
-  texture.repeat.set(0.95, 1.005)
+  texture.repeat.set(rectWidth * 0.95 / canvas.width, rectHeight / canvas.height)
   texture.anisotropy = 8
 
   const atlas = new Image()
@@ -190,7 +192,7 @@ export function makeWatchDisplay() {
   let shapeTransition: { from: typeof normalPose; aspect: number; elapsed: number } | undefined
   function draw(seconds: number, immediate = false) {
     ctx.fillStyle = '#000'
-    ctx.fillRect(-207, -252.5, 414, 505)
+    ctx.fillRect(-canvas.width / 2, -canvas.height / 2, canvas.width, canvas.height)
     const blend = immediate ? 1 : -Math.expm1(-seconds / 0.032)
     let shapeMix = 1
     if (shapeTransition) {
@@ -257,9 +259,12 @@ export function makeWatchDisplay() {
   draw(0, true)
   return {
     texture,
-    setRound(value: boolean, screenWidth: number, animate: boolean) {
-      const repeatX = value ? roundDiameter / canvas.width : 0.95
-      const nextPitch = screenWidth / (canvas.width * repeatX)
+    setRound(value: boolean, screenWidth: number, animate: boolean, roundToRect?: { x: number; y: number }) {
+      // A rectangular icon is painted at 0.95 of its width. Its round version
+      // uses the full width, so the matching round viewport uses rectWidth.
+      const width = value ? (roundToRect ? rectWidth * roundToRect.x : roundDiameter) : rectWidth * 0.95
+      const height = value ? (roundToRect ? rectHeight * roundToRect.y : roundDiameter) : rectHeight
+      const nextPitch = screenWidth / width
       // Carry the painted positions onto the new mesh at their physical offsets.
       const scaleX = horizontalPitch ? horizontalPitch / nextPitch : 1
       horizontalPitch = nextPitch
@@ -280,7 +285,7 @@ export function makeWatchDisplay() {
       pressAmount = pressTarget = 0
       round = value
       if (!animate) iconAspect = round ? 1 : 0.95
-      texture.repeat.set(repeatX, round ? roundDiameter / canvas.height : 1.005)
+      texture.repeat.set(width / canvas.width, height / canvas.height)
       editor.setRound(round)
       draw(0, !animate)
     },

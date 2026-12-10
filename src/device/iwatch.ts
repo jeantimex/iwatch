@@ -32,9 +32,9 @@ export const caseFinishes = {
 } as const
 
 export const series8Finishes = {
+  'aluminum-silver': { group: 'Aluminum', name: 'Silver', color: 0xcaccce },
   'aluminum-midnight': { group: 'Aluminum', name: 'Midnight', color: 0x313842 },
   'aluminum-starlight': { group: 'Aluminum', name: 'Starlight', color: 0xd1c6bc },
-  'aluminum-silver': { group: 'Aluminum', name: 'Silver', color: 0xcaccce },
   'aluminum-red': { group: 'Aluminum', name: '(PRODUCT)RED', color: 0xb92844 },
   'steel-graphite': { group: 'Stainless steel', name: 'Graphite', color: 0x686765 },
   'steel-silver': { group: 'Stainless steel', name: 'Silver', color: 0xe2e3e5 },
@@ -353,6 +353,9 @@ export function makeIwatch(initialCase: CaseFinish, initialBand: BandColor, envi
     }
     const roundWeight = series8 ? 1 : 0
     const sizes = { round: screenSize(roundWeight), rectangle: screenSize(1 - roundWeight) }
+    const roundToRect = series8
+      ? { x: sizes.round.x / sizes.rectangle.x, y: sizes.round.y / sizes.rectangle.y }
+      : undefined
     let shape: WatchShape = 'round'
     let weight = 0, start = 0, target = 0, elapsed = 0
     function pose(value: number) {
@@ -373,7 +376,7 @@ export function makeIwatch(initialCase: CaseFinish, initialBand: BandColor, envi
       start = weight
       target = shape === 'round' ? roundWeight : 1 - roundWeight
       elapsed = 0
-      display.setRound(shape === 'round', sizes[shape].x * scale, animate)
+      display.setRound(shape === 'round', sizes[shape].x * scale, animate, roundToRect)
       pose(animate ? start : target)
     }
     function updateShape(seconds: number, reducedMotion: boolean) {

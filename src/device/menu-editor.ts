@@ -272,7 +272,8 @@ export function makeMenuEditor(
         blur.drawImage(ctx.canvas, 0, 0)
       }
       ctx.fillStyle = '#000'
-      ctx.fillRect(-207, -252.5, 414, 505)
+      const { width, height } = ctx.canvas
+      ctx.fillRect(-width / 2, -height / 2, width, height)
       if (pendingDelete < 0) {
         order.forEach((_, i) => {
           if (!moving || i !== held) drawIcon(ctx, i, reduced, mix, normal[i])
@@ -282,7 +283,7 @@ export function makeMenuEditor(
       }
       ctx.save()
       ctx.globalAlpha = 0.12
-      ctx.drawImage(backdrop!, -207, -252.5)
+      ctx.drawImage(backdrop!, -width / 2, -height / 2)
       ctx.globalAlpha = 1
       ctx.fillStyle = '#fff'
       ctx.textAlign = 'right'
@@ -302,7 +303,7 @@ export function makeMenuEditor(
         ctx.fillStyle = '#353539'
         ctx.fillRect(-buttonWidth / 2, top, buttonWidth, buttonHeight)
         ctx.globalAlpha = action === choice ? 0.52 : 0.34
-        ctx.drawImage(backdrop!, -207, -252.5)
+        ctx.drawImage(backdrop!, -width / 2, -height / 2)
         ctx.globalAlpha = 1
         ctx.font = '650 30px system-ui'
         ctx.fillStyle = '#fff'
