@@ -332,18 +332,28 @@ export function makeIwatch(initialCase: CaseFinish, initialBand: BandColor, envi
     })
 
     if (series8) {
-      // Keep the curved crystal and its highlights above a separate flat OLED.
+      // The display mesh includes a hidden back cap. Seat the OLED under the
+      // visible glass/bezel seam instead of at the bottom of that solid.
+      const rim = meshNamed('Bezel').geometry
+      rim.computeBoundingBox()
+      const seam = rim.boundingBox!.max.z
       const glass = screen.clone(false)
       glass.name = 'DisplayCrystal'
+      // Shallow the front profile about its seated edge in both morph poses.
+      glass.scale.z = 0.7
+      glass.position.z += seam * (1 - glass.scale.z)
       glass.material = new T.MeshPhysicalMaterial({
-        ...frontCrystal, color: 0, transparent: true, blending: T.AdditiveBlending, depthWrite: false,
+        ...frontCrystal, color: 0, roughness: 0.065, envMapIntensity: 0.95,
+        // Screen-blend the reflection so bright icon details retain their contrast.
+        transparent: true, opacity: 0.42, premultipliedAlpha: true, depthWrite: false,
+        blending: T.CustomBlending, blendSrc: T.OneMinusDstColorFactor, blendDst: T.OneFactor,
+        blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor,
       })
       glass.raycast = () => {}
       screen.parent!.add(glass)
       const geometry = screen.geometry.clone()
       const position = geometry.attributes.position
-      geometry.computeBoundingBox()
-      const depth = geometry.boundingBox!.min.z + 0.003
+      const depth = seam - 0.008
       for (let i = 0; i < position.count; i++) position.setZ(i, depth)
       for (const target of geometry.morphAttributes.position ?? [])
         for (let i = 0; i < target.count; i++) target.setZ(i, geometry.morphTargetsRelative ? 0 : depth)
