@@ -4,6 +4,9 @@ import { shapeTransitionSeconds } from './round-grid'
 import { makeDigitalCrown } from './digital-crown'
 import { makeWatchDisplay } from './watch-display'
 
+// Shared studio coordinates keep the display plane fixed when swapping cases.
+export const displayDepth = 4.42
+
 const BEZEL_GASKET = new Set(['obj_15'])
 const SCREEN_BEZEL = new Set(['obj_12', 'obj_43'])
 const OLED_SCREEN = new Set(['obj_42'])
@@ -328,14 +331,14 @@ export function makeIwatch(initialCase: CaseFinish, initialBand: BandColor, envi
     root.updateMatrixWorld(true)
     const bounds = new T.Box3().setFromObject(root, true)
     const size = bounds.getSize(new T.Vector3())
-    const center = bounds.getCenter(new T.Vector3())
     const screenBounds = new T.Box3().setFromObject(screen, true)
-    // Frame the OLED horizontally so the different crown profiles cannot shift the grid.
-    center.x = screenBounds.getCenter(new T.Vector3()).x
+    const center = screenBounds.getCenter(new T.Vector3())
+    center.z = screenBounds.max.z
     const targetHeight = 10
     const scale = size.y > 0 ? targetHeight / size.y : 1
     root.scale.multiplyScalar(scale)
     root.position.addScaledVector(center, -scale)
+    root.position.z += displayDepth
     root.updateMatrixWorld(true)
 
     const asset = { root, screen, crown, bounds: bounds.applyMatrix4(root.matrixWorld) }
@@ -353,9 +356,6 @@ export function makeIwatch(initialCase: CaseFinish, initialBand: BandColor, envi
     }
     const roundWeight = series8 ? 1 : 0
     const sizes = { round: screenSize(roundWeight), rectangle: screenSize(1 - roundWeight) }
-    const roundToRect = series8
-      ? { x: sizes.round.x / sizes.rectangle.x, y: sizes.round.y / sizes.rectangle.y }
-      : undefined
     let shape: WatchShape = 'round'
     let weight = 0, start = 0, target = 0, elapsed = 0
     function pose(value: number) {
@@ -376,7 +376,8 @@ export function makeIwatch(initialCase: CaseFinish, initialBand: BandColor, envi
       start = weight
       target = shape === 'round' ? roundWeight : 1 - roundWeight
       elapsed = 0
-      display.setRound(shape === 'round', sizes[shape].x * scale, animate, roundToRect)
+      const size = sizes[shape]
+      display.setRound(shape === 'round', size.x * scale, (series8 ? size.y : size.z) * scale, animate, modelId)
       pose(animate ? start : target)
     }
     function updateShape(seconds: number, reducedMotion: boolean) {

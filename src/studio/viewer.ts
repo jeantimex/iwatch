@@ -2,6 +2,7 @@ import * as T from 'three'
 import {
   bandColors,
   caseFinishes,
+  displayDepth,
   series8Finishes,
   type Series8Finish,
   makeIwatch,
@@ -153,7 +154,6 @@ export function startViewer(
 
   const homeDistance = camera.position.z
   const bodySize = new T.Vector3(6.1, 10.4, 1.1)
-  let frontZ = 0.6
 
   let viewDirty = true
   const motion = matchMedia('(prefers-reduced-motion: reduce)')
@@ -309,9 +309,10 @@ export function startViewer(
       const click = e.type === 'pointerup' && !crownGesture.turned &&
         e.timeStamp - crownGesture.downAt <= 300 &&
         Math.hypot(e.clientX - crownGesture.startX, e.clientY - crownGesture.startY) <= 4
-      if (click) asset?.crown.click()
-      if (click && device.display.editing) {
-        device.display.finishEditing()
+      if (click) {
+        asset?.crown.click()
+        if (device.display.editing) device.display.finishEditing()
+        else device.display.toggleClock()
         reflection.invalidate()
         viewDirty = true
       }
@@ -380,11 +381,11 @@ export function startViewer(
       : 0
     const footerSpace = portrait ? stageRect.bottom - footerTop : 0
     const fittedScale = Math.min(
-      Math.max(1, w - 2 * margin) / bodySize.x,
-      Math.max(1, h - topSpace - footerSpace - 2 * margin) / bodySize.y,
+      Math.max(1, w - 2 * margin) / 6.1,
+      Math.max(1, h - topSpace - footerSpace - 2 * margin) / 10,
     )
     const scale = fittedScale * 0.855
-    const frontDistance = Math.max(1, homeDistance - frontZ)
+    const frontDistance = homeDistance - displayDepth
     waves.viewportHeight.value = h
     waves.aspect.value = aspect
     camera.aspect = aspect
@@ -435,7 +436,6 @@ export function startViewer(
           button.mesh = next.root.getObjectByName(cap)
         }
         device.display.release(false)
-        if (activeModel !== id) device.display.finishEditing()
         next.setShape(shape, activeModel === id && !motion.matches)
         if (activeModel !== id) {
           device.model.clear()
@@ -472,7 +472,6 @@ export function startViewer(
       const bounds = next.bounds
       if (!bounds.isEmpty()) {
         bounds.getSize(bodySize)
-        frontZ = bounds.max.z
       }
       renderer.shadowMap.needsUpdate = true
       reflection.invalidate()
@@ -496,7 +495,7 @@ export function startViewer(
     button.onclick = () => void selectWatch(modelSelect.value as WatchModel, button.dataset.shape as WatchShape)
   modelSelect.onchange = () => {
     const id = modelSelect.value as WatchModel
-    void selectWatch(id, shapes[id])
+    void selectWatch(id, activeShape ?? shapes[id])
   }
   modelSelect.value = readPreference('model') === 'series8' ? 'series8' : 'ultra'
   void selectWatch(modelSelect.value as WatchModel, shapes[modelSelect.value as WatchModel])

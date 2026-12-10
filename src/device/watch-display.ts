@@ -4,6 +4,8 @@ import * as T from 'three'
 import { roundBubble, roundCore, roundDiameter, shapeTransitionSeconds } from './round-grid'
 import atlasUrl from '../assets/watch-app-icons.png'
 import { makeMenuEditor } from './menu-editor'
+import { drawDial, makeClockFace } from './clock-face'
+import type { WatchModel } from './iwatch'
 
 // Atlas order follows these rows. Artwork: Apple Watch User Guide, Apps included with Apple Watch.
 const rows = [
@@ -14,13 +16,15 @@ const rows = [
   ['World Clock', 'Maps', 'Alarms', 'Tides'],
   ['Sleep', 'Depth', 'Compass', 'Music', 'Noise'],
   ['Heart Rate', 'Shortcuts', 'Photos', 'Voice Memos'],
+  ['Clock'],
 ]
 const { clamp } = T.MathUtils
 const grid = rows.flatMap((names, row) =>
   names.map((name, column) => ({ name, row, x: (column - (names.length - 1) / 2) * 92 })),
 )
 const rowPitch = 80
-const halfHeight = (grid[grid.length - 1].row * rowPitch) / 2
+const clockZoomSeconds = 0.36
+const halfHeight = grid.find(slot => slot.name === 'Calendar')!.row * rowPitch
 const horizontalExtent = Math.max(...grid.map((node) => Math.abs(node.x)))
 
 function drag(offset: number, extent: number) {
@@ -85,7 +89,7 @@ export function makeWatchDisplay() {
   const rectHeight = 505 * 1.005
   const canvas = document.createElement('canvas')
   // Leave texture space around the grid for the larger Series 8 round crystal.
-  canvas.width = canvas.height = 512
+  canvas.width = canvas.height = 576
   const ctx = canvas.getContext('2d')!
   ctx.translate(canvas.width / 2, canvas.height / 2)
   const texture = new T.CanvasTexture(canvas)
@@ -132,6 +136,18 @@ export function makeWatchDisplay() {
     rx: number,
     ry: number,
   ) {
+    if (grid[id].name === 'Clock') {
+      ctx.save()
+      ctx.translate(x, y)
+      ctx.scale(rx, ry)
+      ctx.fillStyle = '#28282b'
+      ctx.beginPath()
+      ctx.arc(0, 0, 1, 0, 2 * Math.PI)
+      ctx.fill()
+      drawDial(ctx, 0.9, 1, new Date())
+      ctx.restore()
+      return
+    }
     if (grid[id].name === 'Calendar') {
       ctx.drawImage(calendar, x - rx, y - ry, 2 * rx, 2 * ry)
       return
@@ -151,6 +167,7 @@ export function makeWatchDisplay() {
     )
   }
   const editor = makeMenuEditor(grid, drawApp)
+  const clock = makeClockFace()
   let holdTimer: number | undefined
   let goalX = 0,
     goalY = 0
@@ -163,8 +180,10 @@ export function makeWatchDisplay() {
     travelY = 0
   let pressedIcon = -1
   let round = false
+  let dialDiameterRatio = 0.92
   let iconAspect = 0.95
   let horizontalPitch = 0
+  let launch: { x: number; y: number; radius: number; aspect: number; elapsed: number; grid: HTMLCanvasElement; face?: HTMLCanvasElement } | undefined
   let crownRemainder = 0, crownDirection = 0, lastCrownTime = -Infinity
   function positions() {
     const points = editor.order.map((_, i) =>
@@ -258,15 +277,74 @@ export function makeWatchDisplay() {
     texture.needsUpdate = true
   }
 
+  function snapshot() {
+    const copy = canvas.cloneNode() as HTMLCanvasElement
+    copy.getContext('2d')!.drawImage(canvas, 0, 0)
+    return copy
+  }
+
+  function drawLaunch(seconds: number, width: number, height: number, aspect: number) {
+    if (!launch) return false
+    launch.elapsed += clock.active ? seconds : -seconds
+    if (clock.active ? launch.elapsed >= clockZoomSeconds : launch.elapsed <= 0) {
+      launch = undefined
+      clock.invalidate()
+      animating = true
+      return false
+    }
+    if (!launch.face) {
+      const face = canvas.cloneNode() as HTMLCanvasElement
+      const faceCtx = face.getContext('2d')!
+      faceCtx.translate(face.width / 2, face.height / 2)
+      faceCtx.scale(aspect, 1)
+      clock.draw(faceCtx, width, height, dialDiameterRatio, 0, true)
+      launch.face = face
+    }
+    const progress = T.MathUtils.smootherstep(launch.elapsed, 0, clockZoomSeconds)
+    const cx = launch.x * (1 - progress), cy = launch.y * (1 - progress)
+    const dialRadius = Math.min(width, height) * dialDiameterRatio / 2
+    // Both layers share a moving pivot and hand length, so the icon becomes
+    // the dial even when opening a small bubble near the edge of the glass.
+    const startY = launch.radius * 0.9 / dialRadius
+    const startX = startY * launch.aspect / aspect
+    const scaleX = T.MathUtils.lerp(startX, 1, progress)
+    const scaleY = T.MathUtils.lerp(startY, 1, progress)
+    ctx.fillStyle = '#000'
+    ctx.fillRect(-canvas.width / 2, -canvas.height / 2, canvas.width, canvas.height)
+    ctx.save()
+    ctx.translate(cx, cy)
+    ctx.scale(scaleX / startX, scaleY / startY)
+    ctx.globalAlpha = 1 - T.MathUtils.smoothstep(progress, 0.35, 0.9)
+    ctx.drawImage(launch.grid, -canvas.width / 2 - launch.x, -canvas.height / 2 - launch.y)
+    ctx.restore()
+    ctx.save()
+    ctx.translate(cx, cy)
+    ctx.scale(scaleX, scaleY)
+    const reveal = T.MathUtils.lerp(dialRadius / 0.9, Math.hypot(width, height) / 2, progress)
+    ctx.beginPath()
+    ctx.ellipse(0, 0, reveal * aspect, reveal, 0, 0, 2 * Math.PI)
+    ctx.clip()
+    ctx.globalAlpha = T.MathUtils.smoothstep(progress, 0, 0.65)
+    ctx.drawImage(launch.face, -canvas.width / 2, -canvas.height / 2)
+    ctx.restore()
+    return true
+  }
+
   draw(0, true)
   return {
     texture,
-    setRound(value: boolean, screenWidth: number, animate: boolean, roundToRect?: { x: number; y: number }) {
+    setRound(value: boolean, screenWidth: number, screenHeight: number, animate: boolean, model: WatchModel) {
+      launch = undefined
+      dialDiameterRatio = value && model === 'ultra' ? 0.98 : 0.92
       lastCrownTime = -Infinity
-      // A rectangular icon is painted at 0.95 of its width. Its round version
-      // uses the full width, so the matching round viewport uses rectWidth.
-      const width = value ? (roundToRect ? rectWidth * roundToRect.x : roundDiameter) : rectWidth * 0.95
-      const height = value ? (roundToRect ? rectHeight * roundToRect.y : roundDiameter) : rectHeight
+      // Both models use the Ultra's original vertical pitch (5.30 studio units
+      // across the 505-pixel rectangular face). More glass reveals more canvas.
+      const pitch = 5.30 / rectHeight
+      const width = screenWidth / pitch * (value ? 1 : 0.95)
+      const height = screenHeight / pitch
+      texture.repeat.set(width / canvas.width, height / canvas.height)
+      clock.invalidate()
+      if (horizontalPitch && value === round) return
       const nextPitch = screenWidth / width
       // Carry the painted positions onto the new mesh at their physical offsets.
       const scaleX = horizontalPitch ? horizontalPitch / nextPitch : 1
@@ -288,15 +366,43 @@ export function makeWatchDisplay() {
       pressAmount = pressTarget = 0
       round = value
       if (!animate) iconAspect = round ? 1 : 0.95
-      texture.repeat.set(width / canvas.width, height / canvas.height)
       editor.setRound(round)
-      draw(0, !animate)
+      if (!clock.active) draw(0, !animate)
     },
     ready: ready.then(() => draw(0, true)),
     get editing() {
       return editor.active
     },
+    toggleClock() {
+      clearTimeout(holdTimer)
+      if (clock.active && !launch) {
+        const face = snapshot()
+        refreshCalendar()
+        draw(0, true)
+        const slot = editor.order.findIndex(id => grid[id].name === 'Clock')
+        if (slot >= 0) {
+          let pose = normalPose[slot]
+          // A Crown shortcut can open Clock while its grid row is offscreen.
+          if (pose.radius < 2 || Math.abs(pose.x) > canvas.width * texture.repeat.x / 2 ||
+              Math.abs(pose.y) > canvas.height * texture.repeat.y / 2) {
+            x = goalX = -grid[slot].x
+            y = goalY = halfHeight - grid[slot].row * rowPitch
+            draw(0, true)
+            pose = normalPose[slot]
+          }
+          launch = { ...pose, aspect: iconAspect, elapsed: clockZoomSeconds, grid: snapshot(), face }
+        }
+      } else if (launch && !launch.face) {
+        // The Crown can be pressed before the first opening frame is painted.
+        launch = undefined
+      }
+      clock.toggle()
+      pressedIcon = -1
+      pressAmount = pressTarget = 0
+      animating = true
+    },
     scrollCrown(pixels: number, time: number, start: boolean) {
+      if (clock.active) return
       if (editor.active) {
         editor.scroll(pixels)
         lastCrownTime = -Infinity
@@ -327,6 +433,14 @@ export function makeWatchDisplay() {
       const px = (uv.x - 0.5) * texture.repeat.x * canvas.width
       const py = (uv.y - 0.5) * texture.repeat.y * canvas.height
       clearTimeout(holdTimer)
+      if (launch && !clock.active) return
+      if (clock.active) {
+        launch = undefined
+        clock.invalidate()
+        clock.press()
+        holdTimer = window.setTimeout(() => clock.hold(), 650)
+        return
+      }
       if (editor.active) {
         editor.press({ x: px, y: py })
         return
@@ -359,6 +473,11 @@ export function makeWatchDisplay() {
       const dx = du * texture.repeat.x * canvas.width
       const dy = dv * texture.repeat.y * canvas.height
       clearTimeout(holdTimer)
+      if (launch && !clock.active) return
+      if (clock.active) {
+        clock.pan(dx, dy)
+        return
+      }
       if (editor.active) {
         editor.move(dx, dy)
         return
@@ -374,12 +493,27 @@ export function makeWatchDisplay() {
     },
     release(commit = true) {
       clearTimeout(holdTimer)
+      if (launch && !clock.active) return
+      if (clock.active) {
+        clock.release(commit)
+        return
+      }
       if (editor.active) {
         editor.release(commit)
         return
       }
       pressTarget = 0
       animating = true
+      if (commit && !dragging && grid[editor.order[pressedIcon]]?.name === 'Clock') {
+        const pose = normalPose[pressedIcon]
+        if (pose.radius > 0) {
+          launch = { ...pose, aspect: iconAspect, elapsed: 0, grid: snapshot() }
+        }
+        clock.toggle()
+        pressedIcon = -1
+        pressAmount = 0
+        return
+      }
       if (!dragging || !editor.order.length) return
       // Choose both axes from one occupied honeycomb slot, including partial rows.
       const distance = (node: (typeof grid)[number]) =>
@@ -393,6 +527,30 @@ export function makeWatchDisplay() {
       dragging = false
     },
     update(seconds: number, reducedMotion: boolean) {
+      if (clock.active || launch) {
+        // The grid compensates its icon widths for rectangular UVs. Apply the
+        // same correction to the whole dial so both hands and ticks stay round.
+        const aspect = round ? 1 : 0.95
+        const width = texture.repeat.x * canvas.width / aspect
+        const height = texture.repeat.y * canvas.height
+        if (reducedMotion && launch) {
+          launch = undefined
+          clock.invalidate()
+          animating = true
+        }
+        if (drawLaunch(seconds, width, height, aspect)) {
+          texture.needsUpdate = true
+          return true
+        }
+        if (clock.active) {
+          ctx.save()
+          ctx.scale(aspect, 1)
+          const changed = clock.draw(ctx, width, height, dialDiameterRatio, seconds, reducedMotion)
+          ctx.restore()
+          if (changed) texture.needsUpdate = true
+          return changed
+        }
+      }
       if (refreshCalendar()) animating = true
       if (editor.active || editProgress > 0) {
         const target = Number(editor.active)

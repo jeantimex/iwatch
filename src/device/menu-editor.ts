@@ -40,6 +40,14 @@ export function makeMenuEditor(
     }
     savePreference('calendar-center-applied', '1')
   }
+  if (!readPreference('clock-app-added')) {
+    const clock = slots.findIndex(slot => slot.name === 'Clock')
+    if (!order.includes(clock)) {
+      order.push(clock)
+      savePreference('menu-order', JSON.stringify(order))
+    }
+    savePreference('clock-app-added', '1')
+  }
   let active = false,
     offset = 0,
     phase = 0
