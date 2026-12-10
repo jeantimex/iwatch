@@ -6,8 +6,8 @@
     <meta name="theme-color" content="#e3e9ef" />
     <link rel="icon" href="/iwatch/favicon.ico" type="image/x-icon" />
     <title>iWatch · 3D</title>
-    <script type="module" crossorigin src="/iwatch/assets/index-Cl5mbnm4.js"></script>
-    <link rel="stylesheet" crossorigin href="/iwatch/assets/index--WLPTk2S.css">
+    <script type="module" crossorigin src="/iwatch/assets/index-ujrDH0zZ.js"></script>
+    <link rel="stylesheet" crossorigin href="/iwatch/assets/index-BQlbKk-A.css">
   </head>
   <body>
     <div class="startup" id="startup" role="status" aria-label="Loading iWatch">
@@ -38,7 +38,13 @@
         </button>
         <div class="caption">
           <h1 id="product-name">iWatch 3D</h1>
-          <p>Apple Watch Ultra 3 <span>/</span> <span id="edition-year">2025</span></p>
+          <p>
+            <select id="watch-model" aria-label="Watch model">
+              <option value="ultra">Apple Watch Ultra 3</option>
+              <option value="series8">Apple Watch Series 8</option>
+            </select>
+            <span>/</span> <span id="edition-year">2025</span>
+          </p>
           <div class="finish-rows">
             <div class="finish-row">
               <span class="finish-label" id="shape-label">Shape</span>
@@ -50,7 +56,7 @@
             <span id="shape-error" role="status" hidden></span>
             <div class="finish-row">
               <span class="finish-label" id="case-label">Case</span>
-              <div class="finish" role="group" aria-labelledby="case-label">
+              <div class="finish" id="ultra-cases" role="group" aria-labelledby="case-label">
                 <button
                   type="button"
                   class="swatch"
@@ -67,27 +73,12 @@
                   title="Black Titanium"
                   aria-pressed="false"
                 ></button>
-                <button
-                  type="button"
-                  class="swatch"
-                  data-case="gold"
-                  aria-label="Gold Titanium"
-                  title="Gold Titanium"
-                  aria-pressed="false"
-                ></button>
-                <button
-                  type="button"
-                  class="swatch"
-                  data-case="slate"
-                  aria-label="Slate Titanium"
-                  title="Slate Titanium"
-                  aria-pressed="false"
-                ></button>
               </div>
+              <div id="series8-cases" role="group" aria-labelledby="case-label" hidden></div>
             </div>
             <div class="finish-row">
               <span class="finish-label" id="band-label">Band</span>
-              <div class="finish" role="group" aria-labelledby="band-label">
+              <div class="finish" id="ultra-bands" role="group" aria-labelledby="band-label">
                 <button
                   type="button"
                   class="swatch"
@@ -120,6 +111,11 @@
                   title="Navy"
                   aria-pressed="false"
                 ></button>
+              </div>
+              <div class="finish" id="series8-bands" role="group" aria-labelledby="band-label" hidden>
+                <button type="button" class="swatch" data-loop="Red" title="Red Sport Loop" aria-label="Red Sport Loop" aria-pressed="true"></button>
+                <button type="button" class="swatch" data-loop="Midnight" title="Midnight Sport Loop" aria-label="Midnight Sport Loop" aria-pressed="false"></button>
+                <button type="button" class="swatch" data-loop="Starlight" title="Starlight Sport Loop" aria-label="Starlight Sport Loop" aria-pressed="false"></button>
               </div>
             </div>
           </div>
