@@ -132,6 +132,16 @@ h1 {
   font-size: 14px;
   color: #566572;
 }
+#watch-model {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  padding: 3px 4px 3px 0;
+  background: transparent;
+  cursor: pointer;
+}
+#watch-model option { color: CanvasText; background: Canvas; }
+.finish-row[hidden], .finish[hidden] { display: none; }
 .caption p span {
   margin: 0 4px;
   color: #9aa6b0;
@@ -211,12 +221,6 @@ h1 {
 .swatch[data-case='black'] {
   background: #232529 linear-gradient(135deg, #565a61, #26282d 55%, #111316);
 }
-.swatch[data-case='gold'] {
-  background: #c8a97e linear-gradient(135deg, #f0dcb8, #caa878 55%, #8a6c42);
-}
-.swatch[data-case='slate'] {
-  background: #535a64 linear-gradient(135deg, #86909e, #555d68 55%, #2f353d);
-}
 .swatch[data-band='red'] {
   background: #d6242c linear-gradient(135deg, #f75c63, #d6242c 56%, #8e1319);
 }
@@ -228,6 +232,18 @@ h1 {
 }
 .swatch[data-band='navy'] {
   background: #243b5e linear-gradient(135deg, #4d6c99, #243b5e 56%, #132138);
+}
+.swatch[data-loop='Midnight'] { background: #302e2d; }
+.swatch[data-loop='Starlight'] { background: #b5aa99; }
+.swatch[data-loop='Red'] { background: #ac4750; }
+#series8-cases:not([hidden]) { display: grid; gap: 6px; }
+#series8-cases .finish { align-items: center; }
+#series8-cases .finish span { width: 76px; font-size: 11px; }
+.swatch[data-series-case] {
+  background-image: linear-gradient(135deg, #ffffff25, transparent 55%, #0002);
+}
+.swatch[data-series-case^='steel'], .swatch[data-series-case^='hermes'] {
+  background-image: linear-gradient(125deg, #0004, #fff9 35%, transparent 54%, #0005);
 }
 .swatch[aria-pressed='true'] {
   box-shadow: 0 0 0 2px #506781;

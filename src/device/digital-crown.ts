@@ -1,18 +1,15 @@
 import * as T from 'three'
 
-export function makeDigitalCrown(root: T.Object3D) {
-  const assembly = root.getObjectByName('obj_33')!
-  const cap = root.getObjectByName('obj_34') as T.Mesh
-  const axle = root.getObjectByName('obj_40') as T.Mesh
+export function makeDigitalCrown(assembly: T.Object3D, cap: T.Mesh, axle: T.Mesh) {
   const vertex = new T.Vector3()
   function centerAt(mesh: T.Mesh, weight: number) {
     const bounds = new T.Box3()
-    const weights = mesh.morphTargetInfluences!
-    const previous = weights[0]
-    weights[0] = weight
+    const weights = mesh.morphTargetInfluences
+    const previous = weights?.[0] ?? 0
+    if (weights) weights[0] = weight
     for (let i = 0; i < mesh.geometry.attributes.position.count; i++)
       bounds.expandByPoint(mesh.getVertexPosition(i, vertex))
-    weights[0] = previous
+    if (weights) weights[0] = previous
     return bounds.getCenter(new T.Vector3())
   }
 
@@ -23,6 +20,9 @@ export function makeDigitalCrown(root: T.Object3D) {
   let lastWeight = -1
   let angle = 0, travel = 0, pressing = false, dirty = false
   return {
+    owns(mesh: T.Object3D) {
+      return mesh.parent === assembly
+    },
     turn(pixels: number) {
       angle = (angle + pixels / 55) % (2 * Math.PI)
       dirty = true
@@ -36,7 +36,7 @@ export function makeDigitalCrown(root: T.Object3D) {
       const previous = travel
       travel = Math.abs(next - target) < 0.02 ? target : next
       if (travel === 1) pressing = false
-      const weight = cap.morphTargetInfluences![0]
+      const weight = cap.morphTargetInfluences?.[0] ?? 0
       if (!dirty && travel === previous && weight === lastWeight) return false
       lastWeight = weight
       pivot.lerpVectors(caps[0], caps[1], weight)

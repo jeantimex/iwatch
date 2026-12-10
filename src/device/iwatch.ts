@@ -29,9 +29,21 @@ const BAND_SILICONE = new Set(['obj_94', 'obj_95'])
 export const caseFinishes = {
   natural: { color: 0xc2bbb0, roughness: 0.35, envMapIntensity: 1.05, screw: 0x767d87 },
   black: { color: 0x4b4c4e, roughness: 0.34, envMapIntensity: 0.95, screw: 0x2e3238 },
-  gold: { color: 0xcaaa78, roughness: 0.29, envMapIntensity: 1.08, screw: 0x8c7352 },
-  slate: { color: 0x72777d, roughness: 0.34, envMapIntensity: 1.02, screw: 0x3f454d },
 } as const
+
+export const series8Finishes = {
+  'aluminum-midnight': { group: 'Aluminum', name: 'Midnight', color: 0x313842 },
+  'aluminum-starlight': { group: 'Aluminum', name: 'Starlight', color: 0xd1c6bc },
+  'aluminum-silver': { group: 'Aluminum', name: 'Silver', color: 0xcaccce },
+  'aluminum-red': { group: 'Aluminum', name: '(PRODUCT)RED', color: 0xb92844 },
+  'steel-graphite': { group: 'Stainless steel', name: 'Graphite', color: 0x686765 },
+  'steel-silver': { group: 'Stainless steel', name: 'Silver', color: 0xe2e3e5 },
+  'steel-gold': { group: 'Stainless steel', name: 'Gold', color: 0xceba99 },
+  'hermes-silver': { group: 'Hermès stainless steel', name: 'Silver', color: 0xe2e3e5 },
+  'hermes-space-black': { group: 'Hermès stainless steel', name: 'Space Black', color: 0x373839 },
+} as const
+
+export type Series8Finish = keyof typeof series8Finishes
 
 export const bandColors = {
   red: { color: 0xad1622, sheen: 0x79202a },
@@ -41,6 +53,7 @@ export const bandColors = {
 } as const
 
 export type CaseFinish = keyof typeof caseFinishes
+export type WatchModel = 'ultra' | 'series8'
 export type WatchShape = 'rectangle' | 'round'
 export type BandColor = keyof typeof bandColors
 
@@ -246,10 +259,10 @@ export function makeIwatch(initialCase: CaseFinish, initialBand: BandColor, envi
   oledScreen.map = display.texture
   oledScreen.emissiveMap = display.texture
 
-  let meshTransition: ((seconds: number, reducedMotion: boolean) => boolean) | undefined
-  async function loadModel() {
-    // Round is the base mesh. Its Rectangle morph shares the same vertices.
-    const gltf = await loader.loadAsync(`${base}models/apple-watch-round.glb`)
+  async function loadModel(modelId: WatchModel) {
+    const series8 = modelId === 'series8'
+    const file = series8 ? 'apple-watch-series-8.glb' : 'apple-watch-round.glb'
+    const gltf = await loader.loadAsync(`${base}models/${file}`)
     const root = gltf.scene
 
     // Remove embedded camera nodes from the exported scene.
@@ -265,8 +278,26 @@ export function makeIwatch(initialCase: CaseFinish, initialBand: BandColor, envi
       watchRoot.rotation.set(Math.PI / 2, 0, 0)
     }
 
+    const screen = root.getObjectByName(series8 ? 'Display' : 'obj_42') as T.Mesh
+    const meshNamed = (name: string) => root.getObjectByName(name) as T.Mesh
+    const crown = makeDigitalCrown(
+      root.getObjectByName(series8 ? 'CrownAssembly' : 'obj_33')!,
+      meshNamed(series8 ? 'CrownCap' : 'obj_34'),
+      meshNamed(series8 ? 'CrownWheel' : 'obj_40'),
+    )
+    const seriesMaterials: Record<string, T.Material> = {
+      Bezel: oledBezel, Display: oledScreen, CeramicBack: ceramicBack, SensorHousing: sensorRings,
+      SensorLenses: ceramicBack, Speaker: bezelGasket, Engraving: engraving, LoopTrim: bezelGasket,
+    }
+    const seriesCase = series8 ? new T.MeshStandardMaterial({ envMap: environment }) : undefined
     root.traverse((part) => {
       if (!(part instanceof T.Mesh)) return
+      if (series8) {
+        if (!part.name.startsWith('SportLoop')) {
+          part.material = seriesMaterials[part.name] ?? seriesCase!
+        }
+        return
+      }
       if (BACK_GLASS.has(part.name)) {
         part.material = sapphireGlass
       } else if (BEZEL_GASKET.has(part.name)) {
@@ -298,7 +329,6 @@ export function makeIwatch(initialCase: CaseFinish, initialBand: BandColor, envi
     const bounds = new T.Box3().setFromObject(root, true)
     const size = bounds.getSize(new T.Vector3())
     const center = bounds.getCenter(new T.Vector3())
-    const screen = root.getObjectByName('obj_42') as T.Mesh
     const screenBounds = new T.Box3().setFromObject(screen, true)
     // Frame the OLED horizontally so the different crown profiles cannot shift the grid.
     center.x = screenBounds.getCenter(new T.Vector3()).x
@@ -308,9 +338,10 @@ export function makeIwatch(initialCase: CaseFinish, initialBand: BandColor, envi
     root.position.addScaledVector(center, -scale)
     root.updateMatrixWorld(true)
 
+    const asset = { root, screen, crown, bounds: bounds.applyMatrix4(root.matrixWorld) }
     const morphMeshes: T.Mesh[] = []
     root.traverse((part) => {
-      if (part instanceof T.Mesh && part.morphTargetDictionary?.Rectangle === 0) morphMeshes.push(part)
+      if (part instanceof T.Mesh && part.morphTargetDictionary?.[series8 ? 'Round' : 'Rectangle'] === 0) morphMeshes.push(part)
     })
     const vertex = new T.Vector3()
     function screenSize(weight: number) {
@@ -320,7 +351,8 @@ export function makeIwatch(initialCase: CaseFinish, initialBand: BandColor, envi
         box.expandByPoint(screen.getVertexPosition(i, vertex))
       return box.getSize(new T.Vector3())
     }
-    const sizes = { round: screenSize(0), rectangle: screenSize(1) }
+    const roundWeight = series8 ? 1 : 0
+    const sizes = { round: screenSize(roundWeight), rectangle: screenSize(1 - roundWeight) }
     let shape: WatchShape = 'round'
     let weight = 0, start = 0, target = 0, elapsed = 0
     function pose(value: number) {
@@ -332,34 +364,59 @@ export function makeIwatch(initialCase: CaseFinish, initialBand: BandColor, envi
       const size = sizes[shape]
       for (let i = 0; i < uv.count; i++) {
         screen.getVertexPosition(i, vertex)
-        uv.setXY(i, 0.5 + vertex.x / size.x, 0.5 + vertex.z / size.z)
+        uv.setXY(i, 0.5 + vertex.x / size.x, series8 ? 0.5 - vertex.y / size.y : 0.5 + vertex.z / size.z)
       }
       uv.needsUpdate = true
     }
     function setShape(next: WatchShape, animate: boolean) {
       shape = next
       start = weight
-      target = shape === 'rectangle' ? 1 : 0
+      target = shape === 'round' ? roundWeight : 1 - roundWeight
       elapsed = 0
       display.setRound(shape === 'round', sizes[shape].x * scale, animate)
       pose(animate ? start : target)
     }
-    meshTransition = (seconds, reducedMotion) => {
+    function updateShape(seconds: number, reducedMotion: boolean) {
       if (weight === target) return false
       elapsed += seconds
       const mix = reducedMotion ? 1 : T.MathUtils.smoothstep(elapsed, 0, shapeTransitionSeconds)
       pose(T.MathUtils.lerp(start, target, mix))
       return true
     }
-    return { root, bounds: bounds.applyMatrix4(root.matrixWorld), setShape, crown: makeDigitalCrown(root) }
+    if (series8) {
+      const fabrics = await gltf.parser.getDependencies('material') as T.MeshStandardMaterial[]
+      const loops = ['SportLoop0', 'SportLoop1'].map(meshNamed)
+      return {
+        ...asset,
+        setSeriesCase(id: Series8Finish) {
+          const { group, color } = series8Finishes[id]
+          const aluminum = group === 'Aluminum'
+          seriesCase!.color.setHex(color)
+          // The anodized surface scatters the studio lights into a broad satin highlight.
+          seriesCase!.metalness = aluminum ? 0.57 : 1
+          seriesCase!.roughness = aluminum ? 0.57 : 0.16
+        },
+        setSportLoop(name: string) {
+          const fabric = fabrics.find(material => material.name === name)
+          if (fabric) for (const loop of loops) loop.material = fabric
+        },
+        setShape,
+        updateShape,
+      }
+    }
+    return { ...asset, setShape, updateShape }
   }
 
-  let pending: ReturnType<typeof loadModel> | undefined
-  function getModel() {
-    pending ??= loadModel().catch((error) => {
-      pending = undefined
-      throw error
-    })
+  const models = new Map<WatchModel, ReturnType<typeof loadModel>>()
+  function getModel(id: WatchModel) {
+    let pending = models.get(id)
+    if (!pending) {
+      pending = loadModel(id).catch(error => {
+        models.delete(id)
+        throw error
+      })
+      models.set(id, pending)
+    }
     return pending
   }
 
@@ -370,8 +427,5 @@ export function makeIwatch(initialCase: CaseFinish, initialBand: BandColor, envi
     setCaseFinish,
     setBandColor,
     updateAppearance,
-    updateShape(seconds: number, reducedMotion: boolean) {
-      return meshTransition?.(seconds, reducedMotion) ?? false
-    },
   }
 }

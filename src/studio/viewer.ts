@@ -2,10 +2,13 @@ import * as T from 'three'
 import {
   bandColors,
   caseFinishes,
+  series8Finishes,
+  type Series8Finish,
   makeIwatch,
   type BandColor,
   type CaseFinish,
   type WatchShape,
+  type WatchModel,
 } from '../device/iwatch'
 import { readPreference, savePreference } from '../preferences'
 import { makeWaves } from '../waves/waves'
@@ -55,6 +58,47 @@ export function startViewer(
     }
   }
 
+  const ultraCases = document.getElementById('ultra-cases')!
+  const seriesCases = document.getElementById('series8-cases')!
+  const savedSeriesCase = readPreference('series8-case')
+  let selectedSeriesCase: Series8Finish =
+    savedSeriesCase && Object.prototype.hasOwnProperty.call(series8Finishes, savedSeriesCase)
+      ? savedSeriesCase as Series8Finish : 'aluminum-midnight'
+  const finishGroups = new Map<string, HTMLElement>()
+  for (const id of Object.keys(series8Finishes) as Series8Finish[]) {
+    const { group, name, color } = series8Finishes[id]
+    let row = finishGroups.get(group)
+    if (!row) {
+      row = document.createElement('div')
+      row.className = 'finish'
+      row.setAttribute('role', 'group')
+      row.setAttribute('aria-label', group)
+      const label = document.createElement('span')
+      label.textContent = group === 'Hermès stainless steel' ? 'Hermès' : group
+      row.append(label)
+      seriesCases.append(row)
+      finishGroups.set(group, row)
+    }
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'swatch'
+    button.style.backgroundColor = '#' + color.toString(16).padStart(6, '0')
+    button.dataset.seriesCase = id
+    button.title = name + ' · ' + group
+    button.setAttribute('aria-label', button.title)
+    button.setAttribute('aria-pressed', String(id === selectedSeriesCase))
+    button.onclick = () => {
+      seriesCases.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed', 'false')
+      button.setAttribute('aria-pressed', 'true')
+      selectedSeriesCase = id
+      if (asset && 'setSeriesCase' in asset) asset.setSeriesCase(id)
+      savePreference('series8-case', id)
+      reflection.invalidate()
+      viewDirty = true
+    }
+    row.append(button)
+  }
+
   const bandButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.swatch[data-band]'))
   for (const button of bandButtons) {
     const band = button.dataset.band as BandColor
@@ -65,6 +109,23 @@ export function startViewer(
       savePreference('band', band)
       for (const option of bandButtons)
         option.setAttribute('aria-pressed', String(option === button))
+      viewDirty = true
+    }
+  }
+
+  const ultraBands = document.getElementById('ultra-bands')!
+  const seriesBands = document.getElementById('series8-bands')!
+  const loopButtons = Array.from(seriesBands.querySelectorAll<HTMLButtonElement>('[data-loop]'))
+  const savedLoop = readPreference('series8-band')
+  let selectedLoop = loopButtons.find(button => button.dataset.loop === savedLoop)?.dataset.loop ?? 'Midnight'
+  for (const button of loopButtons) {
+    button.setAttribute('aria-pressed', String(button.dataset.loop === selectedLoop))
+    button.onclick = () => {
+      selectedLoop = button.dataset.loop!
+      if (asset && 'setSportLoop' in asset) asset.setSportLoop(selectedLoop)
+      savePreference('series8-band', selectedLoop)
+      for (const option of loopButtons) option.setAttribute('aria-pressed', String(option === button))
+      reflection.invalidate()
       viewDirty = true
     }
   }
@@ -136,22 +197,21 @@ export function startViewer(
     ), camera)
   }
 
-  const crownMeshes = new Set(['obj_34', 'obj_35', 'obj_36', 'obj_37', 'obj_38', 'obj_39', 'obj_40'])
-  let crown: Awaited<ReturnType<typeof device.getModel>>['crown'] | undefined
+  let asset: Awaited<ReturnType<typeof device.getModel>> | undefined
   const caseButtons3D = [
     { cap: 'obj_26', surround: 'obj_27', depth: 0.065, event: 'watch-action' },
     { cap: 'obj_29', surround: 'obj_30', depth: -0.065, event: 'watch-side-button' },
   ].map(spec => ({ ...spec, mesh: undefined as T.Object3D | undefined, travel: 0, completePress: false }))
   let buttonGesture: { id: number; button: typeof caseButtons3D[number] } | undefined
   function turnCrown(pixels: number) {
-    crown?.turn(pixels)
+    asset?.crown.turn(pixels)
     if (device.display.editing) device.display.scrollEditor(pixels)
   }
   let crownGesture: { id: number; downAt: number; startX: number; startY: number; last: number; turned: boolean } | undefined
   canvas.addEventListener('wheel', (e) => {
     aimAtPointer(e)
     const hit = ray.intersectObject(device.model)[0]
-    if (!hit || !(crownMeshes.has(hit.object.name) || (device.display.editing && hit.object.name === 'obj_42'))) return
+    if (!hit || !(asset?.crown.owns(hit.object) || (device.display.editing && hit.object === asset?.screen))) return
     e.preventDefault()
     e.stopImmediatePropagation()
     if (crownGesture && e.deltaY !== 0) crownGesture.turned = true
@@ -175,7 +235,7 @@ export function startViewer(
       event.stopImmediatePropagation()
       return
     }
-    if (hit && crownMeshes.has(hit.object.name)) {
+    if (hit && asset?.crown.owns(hit.object)) {
       crownGesture = {
         id: event.pointerId, downAt: event.timeStamp,
         startX: event.clientX, startY: event.clientY, last: event.clientY, turned: false,
@@ -186,7 +246,7 @@ export function startViewer(
       event.stopImmediatePropagation()
       return
     }
-    if (!(hit?.object instanceof T.Mesh) || hit.object.name !== 'obj_42' || !hit.face || !hit.uv) return
+    if (!(hit?.object instanceof T.Mesh) || hit.object !== asset?.screen || !hit.face || !hit.uv) return
     const mesh = hit.object
     const indices = [hit.face.a, hit.face.b, hit.face.c]
     const [a, b, c] = indices.map(i => mesh.localToWorld(mesh.getVertexPosition(i, new T.Vector3())))
@@ -248,7 +308,7 @@ export function startViewer(
       const click = e.type === 'pointerup' && !crownGesture.turned &&
         e.timeStamp - crownGesture.downAt <= 300 &&
         Math.hypot(e.clientX - crownGesture.startX, e.clientY - crownGesture.startY) <= 4
-      if (click) crown?.click()
+      if (click) asset?.crown.click()
       if (click && device.display.editing) {
         device.display.finishEditing()
         reflection.invalidate()
@@ -347,30 +407,54 @@ export function startViewer(
 
   const shapeButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-shape]'))
   const shapeError = document.getElementById('shape-error')!
+  const modelSelect = document.querySelector<HTMLSelectElement>('#watch-model')!
+  let activeModel: WatchModel | undefined
+  const shapes: Record<WatchModel, WatchShape> = {
+    ultra: readPreference('shape') === 'round' ? 'round' : 'rectangle',
+    series8: readPreference('series8-shape') === 'round' ? 'round' : 'rectangle',
+  }
   let activeShape: WatchShape | undefined
   let request = 0
-  async function selectShape(shape: WatchShape) {
+  async function selectWatch(id: WatchModel, shape: WatchShape) {
     const current = ++request
     shapeError.hidden = true
     try {
-      const [asset] = await Promise.all([device.getModel(), device.display.ready])
+      const [next] = await Promise.all([device.getModel(id), device.display.ready])
       if (current !== request) return
-      if (activeShape !== shape) {
+      if (activeShape !== shape || activeModel !== id) {
         faceDrag = undefined
         crownGesture = undefined
-        crown = asset.crown
+        asset = next
         buttonGesture = undefined
         for (const button of caseButtons3D) {
           button.completePress = false
-          button.mesh = asset.root.getObjectByName(button.cap)
+          if (button.mesh) button.mesh.position.x = 0
+          button.travel = 0
+          const cap = id === 'series8' && button.cap === 'obj_29' ? 'SideButton' : button.cap
+          button.mesh = next.root.getObjectByName(cap)
         }
         device.display.release(false)
-        asset.setShape(shape, activeShape !== undefined && !motion.matches)
-        if (!activeShape) device.model.add(asset.root)
+        if (activeModel !== id) device.display.finishEditing()
+        next.setShape(shape, activeModel === id && !motion.matches)
+        if (activeModel !== id) {
+          device.model.clear()
+          device.model.add(next.root)
+        }
         device.model.updateMatrixWorld(true)
       }
       activeShape = shape
-      savePreference('shape', shape)
+      activeModel = id
+      modelSelect.value = id
+      ultraBands.hidden = id !== 'ultra'
+      seriesBands.hidden = id !== 'series8'
+      if ('setSportLoop' in next) next.setSportLoop(selectedLoop)
+      ultraCases.hidden = id !== 'ultra'
+      seriesCases.hidden = id !== 'series8'
+      if ('setSeriesCase' in next) next.setSeriesCase(selectedSeriesCase)
+      document.getElementById('edition-year')!.textContent = id === 'series8' ? '2022' : '2025'
+      savePreference('model', id)
+      shapes[id] = shape
+      savePreference(id === 'ultra' ? 'shape' : 'series8-shape', shape)
       for (const button of shapeButtons)
         button.setAttribute('aria-pressed', String(button.dataset.shape === shape))
       device.model.traverse((part) => {
@@ -384,7 +468,7 @@ export function startViewer(
           }
         }
       })
-      const bounds = asset.bounds
+      const bounds = next.bounds
       if (!bounds.isEmpty()) {
         bounds.getSize(bodySize)
         frontZ = bounds.max.z
@@ -397,7 +481,8 @@ export function startViewer(
     } catch (error) {
       if (current !== request) return
       console.error('Failed to load iWatch model', error)
-      shapeError.textContent = 'Could not load this watch shape. Select it to retry.'
+      if (activeModel) modelSelect.value = activeModel
+      shapeError.textContent = 'Could not load this watch. Select a model to retry.'
       shapeError.hidden = false
       for (const button of shapeButtons)
         button.setAttribute('aria-pressed', String(button.dataset.shape === activeShape))
@@ -407,8 +492,13 @@ export function startViewer(
     }
   }
   for (const button of shapeButtons)
-    button.onclick = () => void selectShape(button.dataset.shape as WatchShape)
-  void selectShape(readPreference('shape') === 'round' ? 'round' : 'rectangle')
+    button.onclick = () => void selectWatch(modelSelect.value as WatchModel, button.dataset.shape as WatchShape)
+  modelSelect.onchange = () => {
+    const id = modelSelect.value as WatchModel
+    void selectWatch(id, shapes[id])
+  }
+  modelSelect.value = readPreference('model') === 'series8' ? 'series8' : 'ultra'
+  void selectWatch(modelSelect.value as WatchModel, shapes[modelSelect.value as WatchModel])
 
   const waveSpeed = 0.35
   // The slow ribbons need fewer frames than direct manipulation. Track their
@@ -422,8 +512,8 @@ export function startViewer(
   function animate(now: number) {
     const elapsed = Math.min((now - lastFrame) / 1000, 0.05)
     lastFrame = now
-    const shapeChanged = device.updateShape(elapsed, motion.matches)
-    const crownChanged = crown?.update(elapsed, motion.matches)
+    const shapeChanged = asset?.updateShape(elapsed, motion.matches)
+    const crownChanged = asset?.crown.update(elapsed, motion.matches)
     let buttonChanged = false
     for (const button of caseButtons3D) {
       const target = buttonGesture?.button === button || button.completePress ? 1 : 0
