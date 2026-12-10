@@ -33,7 +33,7 @@ export function startViewer(
 
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(32, 1, 0.1, 180)
-  const { environment, crystalEnvironment } = lightStudio(renderer, scene)
+  const environment = lightStudio(renderer, scene)
 
   const savedCase = readPreference('case')
   const initialCase: CaseFinish =
@@ -42,13 +42,7 @@ export function startViewer(
   const initialBand: BandColor =
     savedBand && Object.prototype.hasOwnProperty.call(bandColors, savedBand) ? (savedBand as BandColor) : 'orange'
 
-  const device = makeIwatch(initialCase, initialBand, environment, crystalEnvironment)
-  const drawableScene = canvas as HTMLCanvasElement & {
-    updateElementGeometry(element: HTMLElement, options: { canvasTransform: DOMMatrix }): void
-  }
-  drawableScene.setAttribute('content', 'drawable')
-  const screenDOM = device.display.sourceCanvas
-  drawableScene.append(screenDOM)
+  const device = makeIwatch(initialCase, initialBand, environment)
   scene.add(device.model)
 
   const caseButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.swatch[data-case]'))
@@ -278,6 +272,7 @@ export function startViewer(
         if (!T.Triangle.getInterpolation(point, a, b, c, ua, ub, uc, uv)) return
         device.display.pan(uv.x - last.x, uv.y - last.y)
         last.copy(uv)
+        reflection.invalidate()
         viewDirty = true
       },
     }
@@ -359,46 +354,10 @@ export function startViewer(
     }
   })
 
-  // The texture and the inspectable DOM are the same canvas subtree. Project
-  // its logical OLED plane into viewport CSS pixels for native hit testing.
-  const inspectMatrix = new T.Matrix4()
-  const lastInspectMatrix = new T.Matrix4()
-  const logicalPlane = new T.Matrix4()
-  const eye = new T.Vector3()
-  function alignScreenDOM() {
-    const display = device.display
-    if (!asset || !display.logicalPixelWidth) return
-    eye.copy(camera.position)
-    device.model.worldToLocal(eye)
-    const behind = eye.z <= displayDepth
-    if (screenDOM.inert !== behind) screenDOM.inert = behind
-    if (screenDOM.inert) return
-    const w = canvas.clientWidth, h = canvas.clientHeight
-    const logicalWidth = display.logicalWidth, logicalHeight = display.logicalHeight
-    const x = display.logicalPixelWidth, y = display.logicalPixelHeight
-    logicalPlane.makeScale(x, -y, 1).setPosition(-logicalWidth * x / 2, logicalHeight * y / 2, displayDepth)
-    inspectMatrix.makeScale(w / 2, -h / 2, 1).setPosition(w / 2, h / 2, 0)
-      .multiply(camera.projectionMatrix).multiply(camera.matrixWorldInverse)
-      .multiply(device.model.matrixWorld).multiply(logicalPlane)
-    if (!lastInspectMatrix.equals(inspectMatrix)) {
-      drawableScene.updateElementGeometry(screenDOM, { canvasTransform: new DOMMatrix(inspectMatrix.elements) })
-      lastInspectMatrix.copy(inspectMatrix)
-    }
-    const rx = display.logicalRepeatX, ry = display.texture.repeat.y
-    const clip = activeShape === 'round'
-      ? `ellipse(${50 * rx}% ${50 * ry}% at center)`
-      : `inset(${50 * (1 - ry)}% ${50 * (1 - rx)}% round 16%)`
-    if (screenDOM.style.clipPath !== clip) screenDOM.style.clipPath = clip
-  }
-
   function render() {
     if (document.hidden) return
-    const density = canvas.height * camera.projectionMatrix.elements[5] * device.display.logicalPixelHeight /
-      (2 * Math.max(camera.near, camera.position.z - displayDepth))
-    device.display.fitTexture(density)
     shadow.visible = camera.position.y > floor
     renderer.render(scene, camera)
-    alignScreenDOM()
     // An atlas or model callback can arrive before layout. Reveal only after a sized frame.
     if (viewportReady && atlasSettled && modelReady && !revealed) {
       revealed = true
@@ -550,8 +509,6 @@ export function startViewer(
   const backgroundInterval = 1000 / 30
   let nextBackgroundFrame = 0
   let lastFrame = 0
-  let pendingDisplayReflection = false
-  let lastDisplayPaint = 0, lastReflection = 0
   renderer.shadowMap.autoUpdate = false
   renderer.shadowMap.needsUpdate = true
 
@@ -571,20 +528,9 @@ export function startViewer(
       buttonChanged = true
     }
     if (shapeChanged || crownChanged || buttonChanged) renderer.shadowMap.needsUpdate = true
-    device.display.update(elapsed, motion.matches)
-    const displayChanged = device.display.consumePaint()
-    if (displayChanged) {
-      pendingDisplayReflection = true
-      lastDisplayPaint = now
-      viewDirty = true
-    }
-    // The main OLED updates on every paint. Refresh its blurred floor image
-    // periodically during a drag and once more when the dial settles.
-    const reflectionDue = pendingDisplayReflection && (now - lastDisplayPaint >= 90 || now - lastReflection >= 350)
-    if (device.updateAppearance(elapsed, motion.matches) || reflectionDue || shapeChanged || crownChanged || buttonChanged) {
+    const displayChanged = device.display.update(elapsed, motion.matches)
+    if (device.updateAppearance(elapsed, motion.matches) || displayChanged || shapeChanged || crownChanged || buttonChanged) {
       reflection.invalidate()
-      pendingDisplayReflection = false
-      lastReflection = now
       viewDirty = true
     }
     orbit.update(now, elapsed)

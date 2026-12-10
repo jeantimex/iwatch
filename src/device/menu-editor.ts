@@ -1,4 +1,3 @@
-import { WatchHTML } from './watch-html'
 import { readPreference, savePreference } from '../preferences'
 
 type Point = { x: number; y: number }
@@ -8,7 +7,7 @@ type Slot = { x: number; row: number; name: string }
 export function makeMenuEditor(
   slots: Slot[],
   drawApp: (
-    ctx: WatchHTML,
+    ctx: CanvasRenderingContext2D,
     id: number,
     x: number,
     y: number,
@@ -104,7 +103,7 @@ export function makeMenuEditor(
     minute: '2-digit',
     hour12: false,
   })
-  let backdrop: HTMLElement | undefined
+  let backdrop: HTMLCanvasElement | undefined
   function buttonAt(p: Point) {
     return buttons.find(({ top }) => {
       const dx = Math.max(0, Math.abs(p.x) - (buttonWidth - buttonHeight) / 2)
@@ -122,10 +121,16 @@ export function makeMenuEditor(
     moving = false
     action = undefined
   }
+  function circle(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, color: string) {
+    ctx.fillStyle = color
+    ctx.beginPath()
+    ctx.arc(x, y, r, 0, 2 * Math.PI)
+    ctx.fill()
+  }
   const painted: Bubble[] = []
   const lift = slots.map(() => 0)
   function drawIcon(
-    ctx: WatchHTML,
+    ctx: CanvasRenderingContext2D,
     index: number,
     reduced: boolean,
     mix: number,
@@ -153,10 +158,16 @@ export function makeMenuEditor(
     drawApp(ctx, order[index], 0, 0, radius, radius)
     ctx.globalAlpha = mix
     ctx.scale(radius / 35, radius / 35)
-    const badge = ctx.button('×', -26, -26, 22, 22, '#fafafa')
-    badge.style.color = '#171717'
-    badge.style.fontSize = '20px'
-    badge.setAttribute('aria-label', 'Delete ' + slots[order[index]].name)
+    circle(ctx, -26, -26, 11, '#fafafa')
+    ctx.strokeStyle = '#171717'
+    ctx.lineWidth = 2.4
+    ctx.lineCap = 'round'
+    ctx.beginPath()
+    ctx.moveTo(-30, -30)
+    ctx.lineTo(-22, -22)
+    ctx.moveTo(-22, -30)
+    ctx.lineTo(-30, -22)
+    ctx.stroke()
     ctx.restore()
   }
   return {
@@ -239,7 +250,7 @@ export function makeMenuEditor(
       clearGesture()
     },
     draw(
-      ctx: WatchHTML,
+      ctx: CanvasRenderingContext2D,
       elapsed: number,
       reduced: boolean,
       mix: number,
@@ -260,8 +271,17 @@ export function makeMenuEditor(
         shift.y *= decay
         if (Math.hypot(shift.x, shift.y) < 0.05) shifts.delete(id)
       }
-      if (pendingDelete >= 0 && !backdrop) backdrop = ctx.snapshot()
-      ctx.begin()
+      if (pendingDelete >= 0 && !backdrop) {
+        backdrop = document.createElement('canvas')
+        backdrop.width = ctx.canvas.width
+        backdrop.height = ctx.canvas.height
+        const blur = backdrop.getContext('2d')!
+        blur.filter = 'blur(23px)'
+        blur.drawImage(ctx.canvas, 0, 0)
+      }
+      ctx.fillStyle = '#000'
+      const { width, height } = ctx.canvas
+      ctx.fillRect(-width / 2, -height / 2, width, height)
       if (pendingDelete < 0) {
         order.forEach((_, i) => {
           if (!moving || i !== held) drawIcon(ctx, i, reduced, mix, normal[i])
@@ -271,23 +291,32 @@ export function makeMenuEditor(
       }
       ctx.save()
       ctx.globalAlpha = 0.12
-      ctx.layer(backdrop!, -ctx.width / 2, -ctx.height / 2).style.filter = 'blur(23px)'
+      ctx.drawImage(backdrop!, -width / 2, -height / 2)
       ctx.globalAlpha = 1
       ctx.fillStyle = '#fff'
       ctx.textAlign = 'right'
       ctx.font = '650 27px system-ui'
-      ctx.text(clock.format(new Date()), round ? 78 : 153, round ? -151 : -193)
+      ctx.fillText(clock.format(new Date()), round ? 78 : 153, round ? -151 : -193)
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
       ctx.font = '700 29px system-ui'
-      ctx.text('Are you sure you', 0, -105)
-      ctx.text('want to delete', 0, -70)
-      ctx.text(`\u201c${slots[order[pendingDelete]].name}\u201d?`, 0, -35, 350)
+      ctx.fillText('Are you sure you', 0, -105)
+      ctx.fillText('want to delete', 0, -70)
+      ctx.fillText(`\u201c${slots[order[pendingDelete]].name}\u201d?`, 0, -35, 350)
       for (const { label, top, action: choice } of buttons) {
-        const button = ctx.button(label, 0, top + buttonHeight / 2, buttonWidth, buttonHeight,
-          action === choice ? '#616166' : '#353539')
-        button.style.font = '650 30px system-ui'
-
+        ctx.save()
+        ctx.beginPath()
+        ctx.roundRect(-buttonWidth / 2, top, buttonWidth, buttonHeight, buttonHeight / 2)
+        ctx.clip()
+        ctx.fillStyle = '#353539'
+        ctx.fillRect(-buttonWidth / 2, top, buttonWidth, buttonHeight)
+        ctx.globalAlpha = action === choice ? 0.52 : 0.34
+        ctx.drawImage(backdrop!, -width / 2, -height / 2)
+        ctx.globalAlpha = 1
+        ctx.font = '650 30px system-ui'
+        ctx.fillStyle = '#fff'
+        ctx.fillText(label, 0, top + buttonHeight / 2)
+        ctx.restore()
       }
       ctx.restore()
     },
