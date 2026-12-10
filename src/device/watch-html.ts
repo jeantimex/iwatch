@@ -1,6 +1,22 @@
 import atlasUrl from '../assets/watch-app-icons.png'
+import hdAtlasUrl from '../assets/watch-app-icons-hd.webp'
 import dialUrl from '../assets/simple-dial.png'
 import './watch-screen.css'
+
+// Row order of the 512px Apple Watch artwork in the four-column sprite sheet.
+const hdIcons = [
+  'Alarms', 'Camera Remote', 'Depth', 'Heart Rate',
+  'Mindfulness', 'Noise', 'Sleep', 'Stopwatch',
+  'Tides', 'Timers', 'Workout', 'World Clock',
+]
+
+export function loadIconArtwork() {
+  return Promise.all([atlasUrl, hdAtlasUrl].map(url => {
+    const image = new Image()
+    image.src = url
+    return image.decode()
+  }))
+}
 
 // Each frame reuses its elements in paint order. The layout solver and pointer
 // handling stay in logical watch coordinates, including during a case morph.
@@ -234,10 +250,14 @@ export function htmlIcon(
     if (name === 'Calendar') {
       node.append(document.createElement('small'), document.createElement('strong'))
     } else if (name !== 'Clock') {
-      node.style.backgroundImage = 'url("' + atlasUrl + '")'
-      node.style.backgroundSize = '800% 400%'
+      const hdIndex = hdIcons.indexOf(name)
+      const [url, index, columns, rows] = hdIndex >= 0
+        ? [hdAtlasUrl, hdIndex, 4, 3] as const
+        : [atlasUrl, id, 8, 4] as const
+      node.style.backgroundImage = `url("${url}")`
+      node.style.backgroundSize = `${columns * 100}% ${rows * 100}%`
       node.style.backgroundPosition =
-        ((id % 8) * 100) / 7 + '% ' + (Math.floor(id / 8) * 100) / 3 + '%'
+        ((index % columns) * 100) / (columns - 1) + '% ' + (Math.floor(index / columns) * 100) / (rows - 1) + '%'
     }
   }
   if (name === 'Clock') htmlDial(node, 48 * 0.9, 1, new Date(), '#f76a48')

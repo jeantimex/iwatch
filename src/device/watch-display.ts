@@ -2,9 +2,8 @@
 // This TypeScript port uses floating-point texture coordinates and HTML rendering.
 import * as T from 'three'
 import { roundBubble, roundCore, roundDiameter, shapeTransitionSeconds } from './round-grid'
-import atlasUrl from '../assets/watch-app-icons.png'
 import { makeMenuEditor } from './menu-editor'
-import { htmlIcon, makeHTMLTexture, WatchHTML } from './watch-html'
+import { htmlIcon, loadIconArtwork, makeHTMLTexture, WatchHTML } from './watch-html'
 import { makeClockFace } from './clock-face'
 
 // Atlas order follows these rows. Artwork: Apple Watch User Guide, Apps included with Apple Watch.
@@ -109,9 +108,7 @@ export function makeWatchDisplay() {
   texture.repeat.set(logicalRepeatX, rectHeight / ctx.height)
   texture.anisotropy = 8
 
-  const atlas = new Image()
-  atlas.src = atlasUrl
-  const ready = atlas.decode()
+  const ready = loadIconArtwork()
   let nextDay = 0
   function refreshCalendar() {
     if (Date.now() < nextDay) return false
