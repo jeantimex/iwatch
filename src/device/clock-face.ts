@@ -13,14 +13,20 @@ interface FaceOption {
   draw(ctx: CanvasRenderingContext2D, radius: number, now: Date): void
 }
 
-const faces: FaceOption[] = ['Minimal', 'Hour marks', 'Minute track'].map((style, index) => ({
+const simpleFaces: FaceOption[] = ['Minimal', 'Hour marks', 'Minute track'].map((style, index) => ({
   id: ['simple-minimal', 'simple-hour', 'simple-minute'][index],
   name: 'Simple',
   style,
   draw: (ctx, radius, now) => drawDial(ctx, radius, index, now),
 }))
 
-faces.push({
+const colors = [
+  ['Blue', '#2293f9'], ['Indigo', '#5856d6'], ['Purple', '#af52de'], ['Pink', '#ff375f'],
+  ['Red', '#ed3536'], ['Orange', '#ff9500'], ['Yellow', '#eeb800'], ['Green', '#34b759'],
+  ['Teal', '#30b0ad'],
+] as const
+
+const colorTemplate: FaceOption = {
   id: 'color-blue',
   name: 'Color',
   style: 'Blue',
@@ -35,7 +41,7 @@ faces.push({
     drawHands(ctx, now, '#ff870a')
     ctx.restore()
   },
-})
+}
 
 function paintFace(ctx: CanvasRenderingContext2D, face: FaceOption, radius: number, now: Date,
   width: number, height: number, round: boolean, borderOpacity = 0) {
@@ -133,13 +139,18 @@ function animatedValue(initial: number) {
 }
 
 export function makeClockFace() {
+  const savedColor = readPreference('clock-color')
+  let colorIndex = Math.max(0, colors.findIndex(([name]) => name === savedColor))
+  const colorFace = { ...colorTemplate, background: colors[colorIndex][1] }
+  const faces = [...simpleFaces, colorFace]
   const savedId = readPreference('clock-face')
   const savedStyle = readPreference('simple-style') ?? 'Minute track'
   let selected = faces.findIndex(face => face.id === savedId)
   if (selected < 0) selected = faces.findIndex(face => face.name === 'Simple' && face.style === savedStyle)
   if (selected < 0) selected = faces.findIndex(face => face.id === 'simple-minute')
   let preview = selected
-  let mode: 'closed' | 'face' | 'picker' = 'closed'
+  let mode: 'closed' | 'face' | 'picker' | 'color' = 'closed'
+  let editButtonY = 0, editButtonRadius = 0, pressedEdit = false
   let dx = 0, dy = 0, held = false
   const page = animatedValue(selected)
   const picker = animatedValue(0)
@@ -149,6 +160,17 @@ export function makeClockFace() {
 
   return {
     get active() { return mode !== 'closed' },
+    get editingColor() { return mode === 'color' },
+    turnColor(steps: number) {
+      colorIndex = Math.max(0, Math.min(colors.length - 1, colorIndex + steps))
+      colorFace.background = colors[colorIndex][1]
+      lastSecond = -1
+    },
+    saveColor() {
+      savePreference('clock-color', colors[colorIndex][0])
+      mode = 'picker'
+      lastSecond = -1
+    },
     toggle() {
       mode = mode === 'closed' ? 'face' : 'closed'
       picker.snap(0)
@@ -157,7 +179,9 @@ export function makeClockFace() {
       preview = selected
       lastSecond = -1
     },
-    press() {
+    press(x: number, y: number) {
+      pressedEdit = mode === 'picker' && faces[preview] === colorFace &&
+        Math.abs(x) <= editButtonRadius * 2.2 && Math.abs(y - editButtonY) <= editButtonRadius
       dx = dy = 0
       held = false
       pageAtPress = page.value
@@ -181,6 +205,8 @@ export function makeClockFace() {
       if (commit && mode === 'picker') {
         if (Math.abs(dx) > 24 && Math.abs(dx) > Math.abs(dy)) {
           preview = Math.max(0, Math.min(faces.length - 1, preview - Math.sign(dx)))
+        } else if (!held && Math.hypot(dx, dy) < 12 && pressedEdit) {
+          mode = 'color'
         } else if (!held && Math.hypot(dx, dy) < 12) {
           selected = preview
           savePreference('clock-face', faces[selected].id)
@@ -203,7 +229,34 @@ export function makeClockFace() {
       ctx.fillStyle = '#000'
       ctx.fillRect(-ctx.canvas.width / 2, -ctx.canvas.height / 2, ctx.canvas.width, ctx.canvas.height)
       const mix = picker.value
-      if (mix === 0 && mode === 'face') {
+      if (mode === 'color') {
+        const unit = Math.min(width, height)
+        const scale = unit * 0.61 / Math.max(width, height)
+        ctx.save()
+        ctx.translate(-unit * 0.055, 0)
+        paintFace(ctx, colorFace, size.value * scale, now, width * scale, height * scale, round)
+        ctx.restore()
+        const first = Math.min(Math.max(colorIndex - 2, 0), colors.length - 5)
+        for (let i = first; i < first + 5; i++) {
+          ctx.beginPath()
+          ctx.arc(unit * 0.34, (i - first - 2) * unit * 0.076, unit * 0.024, 0, 2 * Math.PI)
+          ctx.fillStyle = colors[i][1]
+          ctx.fill()
+          if (i === colorIndex) {
+            ctx.strokeStyle = '#fff'
+            ctx.lineWidth = 2
+            ctx.stroke()
+          }
+        }
+        ctx.save()
+        ctx.fillStyle = '#fff'
+        ctx.textAlign = 'center'
+        ctx.font = '600 19px system-ui'
+        ctx.fillText('Color', 0, -unit * 0.35)
+        ctx.font = '18px system-ui'
+        ctx.fillText(colors[colorIndex][0], 0, unit * 0.39)
+        ctx.restore()
+      } else if (mix === 0 && mode === 'face') {
         paintFace(ctx, faces[selected], size.value, now, width, height, round)
       } else {
         const radius = size.value * 0.81 / diameterRatio
@@ -225,7 +278,18 @@ export function makeClockFace() {
         ctx.font = '600 20px system-ui'
         ctx.fillText(faces[preview].name, 0, -radius * 0.81)
         ctx.font = '17px system-ui'
-        ctx.fillText(faces[preview].style, 0, radius * 0.91)
+        if (faces[preview] === colorFace) {
+          editButtonY = radius * 0.91
+          editButtonRadius = radius * 0.12
+          ctx.beginPath()
+          ctx.roundRect(-editButtonRadius * 2.2, editButtonY - editButtonRadius,
+            editButtonRadius * 4.4, editButtonRadius * 2, editButtonRadius)
+          ctx.fillStyle = '#353538'
+          ctx.fill()
+          ctx.fillStyle = '#fff'
+          ctx.textBaseline = 'middle'
+          ctx.fillText('Edit', 0, editButtonY)
+        } else ctx.fillText(faces[preview].style, 0, radius * 0.91)
         ctx.restore()
       }
       return true

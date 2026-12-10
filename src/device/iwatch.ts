@@ -6,6 +6,11 @@ import { makeWatchDisplay } from './watch-display'
 
 // Shared studio coordinates keep the display plane fixed when swapping cases.
 export const displayDepth = 4.42
+// Physical OLED dimensions in studio units, calibrated against the Ultra display.
+const displaySize = {
+  rectangle: { width: 4.34422, height: 5.29616 },
+  round: { width: 4.24982, height: 4.24982 },
+}
 
 const BEZEL_GASKET = new Set(['obj_15'])
 const SCREEN_BEZEL = new Set(['obj_12', 'obj_43'])
@@ -326,22 +331,37 @@ export function makeIwatch(initialCase: CaseFinish, initialBand: BandColor, envi
       }
     })
 
-    // Normalize scale to ~10 cm height (matching the studio floor at y = -5.58)
-    // and center at the origin so orbit rotation pivots smoothly around the watch.
+    if (series8) {
+      // Keep the curved crystal and its highlights above a separate flat OLED.
+      const glass = screen.clone(false)
+      glass.name = 'DisplayCrystal'
+      glass.material = new T.MeshPhysicalMaterial({
+        ...frontCrystal, color: 0, transparent: true, blending: T.AdditiveBlending, depthWrite: false,
+      })
+      glass.raycast = () => {}
+      screen.parent!.add(glass)
+      const geometry = screen.geometry.clone()
+      const position = geometry.attributes.position
+      geometry.computeBoundingBox()
+      const depth = geometry.boundingBox!.min.z + 0.003
+      for (let i = 0; i < position.count; i++) position.setZ(i, depth)
+      for (const target of geometry.morphAttributes.position ?? [])
+        for (let i = 0; i < target.count; i++) target.setZ(i, geometry.morphTargetsRelative ? 0 : depth)
+      geometry.computeBoundingBox()
+      geometry.computeBoundingSphere()
+      screen.geometry = geometry
+      const panel = oledScreen.clone()
+      panel.specularIntensity = 0
+      screen.material = panel
+    }
+
+    // Move the model around the shared OLED center; its band length is irrelevant.
     root.updateMatrixWorld(true)
     const bounds = new T.Box3().setFromObject(root, true)
-    const size = bounds.getSize(new T.Vector3())
     const screenBounds = new T.Box3().setFromObject(screen, true)
     const center = screenBounds.getCenter(new T.Vector3())
     center.z = screenBounds.max.z
-    const targetHeight = 10
-    const scale = size.y > 0 ? targetHeight / size.y : 1
-    root.scale.multiplyScalar(scale)
-    root.position.addScaledVector(center, -scale)
-    root.position.z += displayDepth
-    root.updateMatrixWorld(true)
-
-    const asset = { root, screen, crown, bounds: bounds.applyMatrix4(root.matrixWorld) }
+    const asset = { root, screen, crown, bounds: new T.Box3() }
     const morphMeshes: T.Mesh[] = []
     root.traverse((part) => {
       if (part instanceof T.Mesh && part.morphTargetDictionary?.[series8 ? 'Round' : 'Rectangle'] === 0) morphMeshes.push(part)
@@ -361,13 +381,26 @@ export function makeIwatch(initialCase: CaseFinish, initialBand: BandColor, envi
     function pose(value: number) {
       weight = value
       for (const mesh of morphMeshes) mesh.morphTargetInfluences![0] = value
+      const t = series8 ? value : 1 - value
+      const sourceWidth = T.MathUtils.lerp(sizes.rectangle.x, sizes.round.x, t)
+      const sourceHeight = series8
+        ? T.MathUtils.lerp(sizes.rectangle.y, sizes.round.y, t)
+        : T.MathUtils.lerp(sizes.rectangle.z, sizes.round.z, t)
+      const sx = T.MathUtils.lerp(displaySize.rectangle.width, displaySize.round.width, t) / sourceWidth
+      const sy = T.MathUtils.lerp(displaySize.rectangle.height, displaySize.round.height, t) / sourceHeight
+      root.scale.set(sx, sy, sx)
+      root.position.copy(center).multiply(root.scale).negate()
+      root.position.z += displayDepth
+      root.updateMatrix()
+      asset.bounds.copy(bounds).applyMatrix4(root.matrix)
       // Project the display in its plane as the rim moves. Drawing and pointer
       // hit testing both use these UVs, so the moving triangles never stretch icons.
       const uv = screen.geometry.attributes.uv
-      const size = sizes[shape]
+      const size = displaySize[shape]
       for (let i = 0; i < uv.count; i++) {
         screen.getVertexPosition(i, vertex)
-        uv.setXY(i, 0.5 + vertex.x / size.x, series8 ? 0.5 - vertex.y / size.y : 0.5 + vertex.z / size.z)
+        uv.setXY(i, 0.5 + vertex.x * sx / size.width,
+          0.5 + (series8 ? -vertex.y : vertex.z) * sy / size.height)
       }
       uv.needsUpdate = true
     }
@@ -376,8 +409,8 @@ export function makeIwatch(initialCase: CaseFinish, initialBand: BandColor, envi
       start = weight
       target = shape === 'round' ? roundWeight : 1 - roundWeight
       elapsed = 0
-      const size = sizes[shape]
-      display.setRound(shape === 'round', size.x * scale, (series8 ? size.y : size.z) * scale, animate, modelId)
+      const size = displaySize[shape]
+      display.setRound(shape === 'round', size.width, size.height, animate)
       pose(animate ? start : target)
     }
     function updateShape(seconds: number, reducedMotion: boolean) {

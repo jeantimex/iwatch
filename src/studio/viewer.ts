@@ -475,9 +475,12 @@ export function startViewer(
       }
       renderer.shadowMap.needsUpdate = true
       reflection.invalidate()
+      const firstModel = !modelReady
       modelReady = true
       viewDirty = true
-      updateViewport()
+      // The OS keeps its projection when a different case or its controls appear.
+      if (firstModel) updateViewport()
+      else render()
     } catch (error) {
       if (current !== request) return
       console.error('Failed to load iWatch model', error)

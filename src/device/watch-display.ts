@@ -5,7 +5,6 @@ import { roundBubble, roundCore, roundDiameter, shapeTransitionSeconds } from '.
 import atlasUrl from '../assets/watch-app-icons.png'
 import { makeMenuEditor } from './menu-editor'
 import { drawDial, makeClockFace } from './clock-face'
-import type { WatchModel } from './iwatch'
 
 // Atlas order follows these rows. Artwork: Apple Watch User Guide, Apps included with Apple Watch.
 const rows = [
@@ -333,9 +332,9 @@ export function makeWatchDisplay() {
   draw(0, true)
   return {
     texture,
-    setRound(value: boolean, screenWidth: number, screenHeight: number, animate: boolean, model: WatchModel) {
+    setRound(value: boolean, screenWidth: number, screenHeight: number, animate: boolean) {
       launch = undefined
-      dialDiameterRatio = value && model === 'ultra' ? 0.98 : 0.92
+      dialDiameterRatio = value ? 0.98 : 0.92
       lastCrownTime = -Infinity
       // Both models use the Ultra's original vertical pitch (5.30 studio units
       // across the 505-pixel rectangular face). More glass reveals more canvas.
@@ -375,6 +374,11 @@ export function makeWatchDisplay() {
     },
     toggleClock() {
       clearTimeout(holdTimer)
+      if (clock.editingColor) {
+        clock.saveColor()
+        lastCrownTime = -Infinity
+        return
+      }
       if (clock.active && !launch) {
         const face = snapshot()
         refreshCalendar()
@@ -402,13 +406,13 @@ export function makeWatchDisplay() {
       animating = true
     },
     scrollCrown(pixels: number, time: number, start: boolean) {
-      if (clock.active) return
+      if (clock.active && !clock.editingColor) return
       if (editor.active) {
         editor.scroll(pixels)
         lastCrownTime = -Infinity
         return
       }
-      if (!pixels || dragging || !editor.order.length) return
+      if (!pixels || (!clock.editingColor && (dragging || !editor.order.length))) return
       const direction = Math.sign(pixels)
       // Step immediately on a fresh turn; accumulate fine trackpad or drag
       // deltas during the same turn so each event doesn't advance a whole row.
@@ -419,6 +423,10 @@ export function makeWatchDisplay() {
       crownRemainder %= detent
       crownDirection = direction
       lastCrownTime = time
+      if (clock.editingColor) {
+        clock.turnColor(direction * steps)
+        return
+      }
       const row = Math.round((halfHeight - goalY) / rowPitch)
       const lastRow = grid[editor.order.length - 1].row
       goalY = halfHeight - clamp(row + direction * steps, 0, lastRow) * rowPitch
@@ -437,7 +445,7 @@ export function makeWatchDisplay() {
       if (clock.active) {
         launch = undefined
         clock.invalidate()
-        clock.press()
+        clock.press(px / (round ? 1 : 0.95), py)
         holdTimer = window.setTimeout(() => clock.hold(), 650)
         return
       }
