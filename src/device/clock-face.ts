@@ -5,7 +5,54 @@ import dialUrl from '../assets/simple-dial.png'
 
 const dialPlate = new Image()
 dialPlate.src = dialUrl
-const styles = ['Minimal', 'Hour marks', 'Minute track']
+interface FaceOption {
+  id: string
+  name: string
+  style: string
+  background?: string
+  draw(ctx: CanvasRenderingContext2D, radius: number, now: Date): void
+}
+
+const faces: FaceOption[] = ['Minimal', 'Hour marks', 'Minute track'].map((style, index) => ({
+  id: ['simple-minimal', 'simple-hour', 'simple-minute'][index],
+  name: 'Simple',
+  style,
+  draw: (ctx, radius, now) => drawDial(ctx, radius, index, now),
+}))
+
+faces.push({
+  id: 'color-blue',
+  name: 'Color',
+  style: 'Blue',
+  background: '#2293f9',
+  draw(ctx, radius, now) {
+    ctx.save()
+    // In the reference the second hand spans 157 px on a 350 px wide field.
+    ctx.scale(radius / 157, radius / 157)
+    ctx.shadowColor = 'rgba(0,0,0,0.32)'
+    ctx.shadowBlur = radius * 0.018
+    ctx.shadowOffsetY = radius * 0.006
+    drawHands(ctx, now, '#ff870a')
+    ctx.restore()
+  },
+})
+
+function paintFace(ctx: CanvasRenderingContext2D, face: FaceOption, radius: number, now: Date,
+  width: number, height: number, round: boolean, borderOpacity = 0) {
+  const outline = new Path2D()
+  if (round) outline.arc(0, 0, Math.min(width, height) / 2, 0, 2 * Math.PI)
+  else outline.roundRect(-width / 2, -height / 2, width, height, Math.min(width, height) * 0.23)
+  if (face.background) {
+    ctx.fillStyle = face.background
+    ctx.fill(outline)
+  }
+  face.draw(ctx, radius, now)
+  if (borderOpacity > 0) {
+    ctx.strokeStyle = `rgb(84 84 88 / ${borderOpacity})`
+    ctx.lineWidth = 2
+    ctx.stroke(outline)
+  }
+}
 
 export function drawDial(ctx: CanvasRenderingContext2D, radius: number, style: number, now: Date) {
   ctx.save()
@@ -28,6 +75,11 @@ export function drawDial(ctx: CanvasRenderingContext2D, radius: number, style: n
     }
   }
 
+  drawHands(ctx, now, '#f76a48')
+  ctx.restore()
+}
+
+function drawHands(ctx: CanvasRenderingContext2D, now: Date, secondColor: string) {
   function stroke(from: number, to: number, width: number, color: string) {
     ctx.strokeStyle = color
     ctx.lineWidth = width
@@ -50,14 +102,13 @@ export function drawDial(ctx: CanvasRenderingContext2D, radius: number, style: n
   hand(minutes / 60, 145)
   ctx.rotate(2 * Math.PI * seconds / 60)
   ctx.lineCap = 'butt'
-  stroke(-26, 157, 1.6, '#f76a48')
-  for (const [r, color] of [[6.8, '#e0d7d4'], [5.7, '#f76a48'], [2.9, '#080808']] as const) {
+  stroke(-26, 157, 1.6, secondColor)
+  for (const [r, color] of [[6.8, '#e0d7d4'], [5.7, secondColor], [2.9, '#080808']] as const) {
     ctx.fillStyle = color
     ctx.beginPath()
     ctx.arc(0, 0, r, 0, 2 * Math.PI)
     ctx.fill()
   }
-  ctx.restore()
 }
 
 // Retarget from the last painted value so a second gesture can reverse mid-flight.
@@ -82,8 +133,11 @@ function animatedValue(initial: number) {
 }
 
 export function makeClockFace() {
-  const saved = styles.indexOf(readPreference('simple-style') ?? '')
-  let selected = saved >= 0 ? saved : styles.indexOf('Minute track')
+  const savedId = readPreference('clock-face')
+  const savedStyle = readPreference('simple-style') ?? 'Minute track'
+  let selected = faces.findIndex(face => face.id === savedId)
+  if (selected < 0) selected = faces.findIndex(face => face.name === 'Simple' && face.style === savedStyle)
+  if (selected < 0) selected = faces.findIndex(face => face.id === 'simple-minute')
   let preview = selected
   let mode: 'closed' | 'face' | 'picker' = 'closed'
   let dx = 0, dy = 0, held = false
@@ -119,24 +173,25 @@ export function makeClockFace() {
       dx += x
       dy += y
       if (mode === 'picker') {
-        page.snap(Math.max(0, Math.min(styles.length - 1, pageAtPress - dx / pagePitch)))
+        page.snap(Math.max(0, Math.min(faces.length - 1, pageAtPress - dx / pagePitch)))
         lastSecond = -1
       }
     },
     release(commit: boolean) {
       if (commit && mode === 'picker') {
         if (Math.abs(dx) > 24 && Math.abs(dx) > Math.abs(dy)) {
-          preview = Math.max(0, Math.min(styles.length - 1, preview - Math.sign(dx)))
+          preview = Math.max(0, Math.min(faces.length - 1, preview - Math.sign(dx)))
         } else if (!held && Math.hypot(dx, dy) < 12) {
           selected = preview
-          savePreference('simple-style', styles[selected])
+          savePreference('clock-face', faces[selected].id)
+          if (faces[selected].name === 'Simple') savePreference('simple-style', faces[selected].style)
           mode = 'face'
         }
       }
       dx = dy = 0
       lastSecond = -1
     },
-    draw(ctx: CanvasRenderingContext2D, width: number, height: number, diameterRatio: number, seconds: number, reducedMotion: boolean) {
+    draw(ctx: CanvasRenderingContext2D, width: number, height: number, diameterRatio: number, seconds: number, reducedMotion: boolean, round: boolean) {
       const now = new Date()
       const targetRadius = Math.min(width, height) * diameterRatio / 2
       if (!size.value) size.snap(targetRadius)
@@ -149,22 +204,18 @@ export function makeClockFace() {
       ctx.fillRect(-ctx.canvas.width / 2, -ctx.canvas.height / 2, ctx.canvas.width, ctx.canvas.height)
       const mix = picker.value
       if (mix === 0 && mode === 'face') {
-        drawDial(ctx, size.value, selected, now)
+        paintFace(ctx, faces[selected], size.value, now, width, height, round)
       } else {
         const radius = size.value * 0.81 / diameterRatio
         pagePitch = radius * 1.65
         const pitch = size.value * 2.3 * (1 - mix) + pagePitch * mix
-        for (let i = 0; i < styles.length; i++) {
+        const longestSide = round ? Math.min(width, height) : Math.max(width, height)
+        const scale = 1 - mix + mix * radius * 1.4 / longestSide
+        for (let i = 0; i < faces.length; i++) {
           ctx.save()
           ctx.translate((i - page.value) * pitch, 0)
-          ctx.globalAlpha = mix
-          ctx.strokeStyle = '#545458'
-          ctx.lineWidth = 2
-          ctx.beginPath()
-          ctx.roundRect(-radius * 0.69, -radius * 0.70, radius * 1.38, radius * 1.40, radius * 0.22)
-          ctx.stroke()
           ctx.globalAlpha = i === preview ? 1 : mix
-          drawDial(ctx, size.value * (1 - mix) + radius * 0.64 * mix, i, now)
+          paintFace(ctx, faces[i], size.value * scale, now, width * scale, height * scale, round, mix)
           ctx.restore()
         }
         ctx.save()
@@ -172,9 +223,9 @@ export function makeClockFace() {
         ctx.textAlign = 'center'
         ctx.fillStyle = '#fff'
         ctx.font = '600 20px system-ui'
-        ctx.fillText('Simple', 0, -radius * 0.81)
+        ctx.fillText(faces[preview].name, 0, -radius * 0.81)
         ctx.font = '17px system-ui'
-        ctx.fillText(styles[preview], 0, radius * 0.91)
+        ctx.fillText(faces[preview].style, 0, radius * 0.91)
         ctx.restore()
       }
       return true

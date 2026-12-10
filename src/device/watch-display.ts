@@ -297,7 +297,7 @@ export function makeWatchDisplay() {
       const faceCtx = face.getContext('2d')!
       faceCtx.translate(face.width / 2, face.height / 2)
       faceCtx.scale(aspect, 1)
-      clock.draw(faceCtx, width, height, dialDiameterRatio, 0, true)
+      clock.draw(faceCtx, width, height, dialDiameterRatio, 0, true, round)
       launch.face = face
     }
     const progress = T.MathUtils.smootherstep(launch.elapsed, 0, clockZoomSeconds)
@@ -545,7 +545,7 @@ export function makeWatchDisplay() {
         if (clock.active) {
           ctx.save()
           ctx.scale(aspect, 1)
-          const changed = clock.draw(ctx, width, height, dialDiameterRatio, seconds, reducedMotion)
+          const changed = clock.draw(ctx, width, height, dialDiameterRatio, seconds, reducedMotion, round)
           ctx.restore()
           if (changed) texture.needsUpdate = true
           return changed
