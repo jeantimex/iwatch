@@ -1,6 +1,6 @@
 # iWatch 3D
 
-Explore the Apple Watch Ultra 3 and Series 8 in an interactive Three.js viewer. Choose a watch under the title to switch models. The Series 8 has a curved rectangular display and a woven Sport Loop in Midnight, Starlight, or Red. Both watches also offer an animated custom round case. Drag the case to rotate the watch, or drag the display to scroll through the app grid. Hold an icon to rearrange the menu, then click the Digital Crown to finish. [Open the live demo](https://jeantimex.github.io/iwatch/)
+Explore the Apple Watch Ultra 3 and Series 8 in an interactive Three.js viewer. Choose a watch under the title to switch models. The Series 8 has a curved rectangular display and a woven Sport Loop in Midnight, Starlight, or Red. Both watches also offer an animated custom round case. Drag the case to rotate the watch, or drag the display to scroll through the app grid. Roll the mouse wheel over the Digital Crown or drag the crown vertically to browse the grid one row at a time. Hold an icon to rearrange the menu, then click the Digital Crown to finish. [Open the live demo](https://jeantimex.github.io/iwatch/)
 
 <p>
   <img src="docs/rectangular-watch-dark.png" width="49%" alt="Rectangular watch with an orange band and the app grid visible in the dark studio">

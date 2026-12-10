@@ -203,9 +203,9 @@ export function startViewer(
     { cap: 'obj_29', surround: 'obj_30', depth: -0.065, event: 'watch-side-button' },
   ].map(spec => ({ ...spec, mesh: undefined as T.Object3D | undefined, travel: 0, completePress: false }))
   let buttonGesture: { id: number; button: typeof caseButtons3D[number] } | undefined
-  function turnCrown(pixels: number) {
+  function turnCrown(pixels: number, time: number, start = false) {
     asset?.crown.turn(pixels)
-    if (device.display.editing) device.display.scrollEditor(pixels)
+    device.display.scrollCrown(pixels, time, start)
   }
   let crownGesture: { id: number; downAt: number; startX: number; startY: number; last: number; turned: boolean } | undefined
   canvas.addEventListener('wheel', (e) => {
@@ -215,7 +215,7 @@ export function startViewer(
     e.preventDefault()
     e.stopImmediatePropagation()
     if (crownGesture && e.deltaY !== 0) crownGesture.turned = true
-    turnCrown(e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 505 : 1))
+    turnCrown(e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 505 : 1), e.timeStamp)
   }, { capture: true, passive: false })
   canvas.addEventListener('pointerdown', (event) => {
     if (faceDrag || crownGesture || buttonGesture) {
@@ -282,11 +282,12 @@ export function startViewer(
   }, true)
   canvas.addEventListener('pointermove', (e) => {
     if (crownGesture?.id === e.pointerId) {
+      const start = !crownGesture.turned
       if (!crownGesture.turned && Math.hypot(e.clientX - crownGesture.startX, e.clientY - crownGesture.startY) > 4) {
         crownGesture.turned = true
       }
       if (crownGesture.turned) {
-        turnCrown(2 * (e.clientY - crownGesture.last))
+        turnCrown(2 * (e.clientY - crownGesture.last), e.timeStamp, start)
         crownGesture.last = e.clientY
       }
     }

@@ -19,7 +19,8 @@ const { clamp } = T.MathUtils
 const grid = rows.flatMap((names, row) =>
   names.map((name, column) => ({ name, row, x: (column - (names.length - 1) / 2) * 92 })),
 )
-const halfHeight = (grid[grid.length - 1].row * 80) / 2
+const rowPitch = 80
+const halfHeight = (grid[grid.length - 1].row * rowPitch) / 2
 const horizontalExtent = Math.max(...grid.map((node) => Math.abs(node.x)))
 
 function drag(offset: number, extent: number) {
@@ -164,9 +165,10 @@ export function makeWatchDisplay() {
   let round = false
   let iconAspect = 0.95
   let horizontalPitch = 0
+  let crownRemainder = 0, crownDirection = 0, lastCrownTime = -Infinity
   function positions() {
     const points = editor.order.map((_, i) =>
-      visual(grid[i].x + x, grid[i].row * 80 - halfHeight + y, round),
+      visual(grid[i].x + x, grid[i].row * rowPitch - halfHeight + y, round),
     )
     // Keep the larger bubbles' silhouettes. As a side bubble runs out of
     // space, its available radius falls continuously to zero.
@@ -260,6 +262,7 @@ export function makeWatchDisplay() {
   return {
     texture,
     setRound(value: boolean, screenWidth: number, animate: boolean, roundToRect?: { x: number; y: number }) {
+      lastCrownTime = -Infinity
       // A rectangular icon is painted at 0.95 of its width. Its round version
       // uses the full width, so the matching round viewport uses rectWidth.
       const width = value ? (roundToRect ? rectWidth * roundToRect.x : roundDiameter) : rectWidth * 0.95
@@ -293,8 +296,26 @@ export function makeWatchDisplay() {
     get editing() {
       return editor.active
     },
-    scrollEditor(amount: number) {
-      editor.scroll(amount)
+    scrollCrown(pixels: number, time: number, start: boolean) {
+      if (editor.active) {
+        editor.scroll(pixels)
+        lastCrownTime = -Infinity
+        return
+      }
+      if (!pixels || dragging || !editor.order.length) return
+      const direction = Math.sign(pixels)
+      // Step immediately on a fresh turn; accumulate fine trackpad or drag
+      // deltas during the same turn so each event doesn't advance a whole row.
+      const newTurn = start || direction !== crownDirection || time - lastCrownTime > 240
+      const detent = 100
+      crownRemainder = newTurn ? Math.max(detent, Math.abs(pixels)) : crownRemainder + Math.abs(pixels)
+      const steps = Math.floor(crownRemainder / detent)
+      crownRemainder %= detent
+      crownDirection = direction
+      lastCrownTime = time
+      const row = Math.round((halfHeight - goalY) / rowPitch)
+      const lastRow = grid[editor.order.length - 1].row
+      goalY = halfHeight - clamp(row + direction * steps, 0, lastRow) * rowPitch
     },
     finishEditing() {
       clearTimeout(holdTimer)
@@ -362,12 +383,12 @@ export function makeWatchDisplay() {
       if (!dragging || !editor.order.length) return
       // Choose both axes from one occupied honeycomb slot, including partial rows.
       const distance = (node: (typeof grid)[number]) =>
-        Math.hypot(node.x + x, node.row * 80 - halfHeight + y)
+        Math.hypot(node.x + x, node.row * rowPitch - halfHeight + y)
       const node = grid
         .slice(0, editor.order.length)
         .reduce((a, b) => (distance(a) <= distance(b) ? a : b))
       goalX = -node.x
-      goalY = halfHeight - node.row * 80
+      goalY = halfHeight - node.row * rowPitch
       animating = true
       dragging = false
     },
