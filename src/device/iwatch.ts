@@ -35,58 +35,139 @@ const BAND_ACCENTS = new Set(['obj_26', 'obj_34'])
 const BAND_SILICONE = new Set(['obj_94', 'obj_95'])
 
 export const caseFinishes = {
-  natural: { color: 0xd0c6ba, roughness: 0.46, envMapIntensity: 1.05, screw: 0x767d87 },
-  black: { color: 0x827f7e, roughness: 0.44, envMapIntensity: 0.95, screw: 0x2e3238 },
+  // Grade 5 bead-blasted Natural Titanium vs satin DLC PVD Black Titanium.
+  natural: {
+    color: 0xc9bfb2,
+    metalness: 0.98,
+    roughness: 0.4,
+    clearcoat: 0,
+    clearcoatRoughness: 0.35,
+    envMapIntensity: 1.15,
+    screw: 0x7c818a,
+  },
+  black: {
+    color: 0x35373b,
+    metalness: 0.94,
+    roughness: 0.35,
+    clearcoat: 0.14,
+    clearcoatRoughness: 0.28,
+    envMapIntensity: 1.3,
+    screw: 0x222529,
+  },
 } as const
 
 export const series8Finishes = {
-  'aluminum-silver': { group: 'Aluminum', name: 'Silver', color: 0xcaccce },
-  'aluminum-midnight': { group: 'Aluminum', name: 'Midnight', color: 0x313842 },
-  'aluminum-starlight': { group: 'Aluminum', name: 'Starlight', color: 0xd1c6bc },
-  'aluminum-red': { group: 'Aluminum', name: '(PRODUCT)RED', color: 0xb92844 },
-  'steel-graphite': { group: 'Stainless steel', name: 'Graphite', color: 0x686765 },
-  'steel-silver': { group: 'Stainless steel', name: 'Silver', color: 0xe2e3e5 },
-  'steel-gold': { group: 'Stainless steel', name: 'Gold', color: 0xceba99 },
-  'hermes-silver': { group: 'Hermès stainless steel', name: 'Silver', color: 0xe2e3e5 },
-  'hermes-space-black': { group: 'Hermès stainless steel', name: 'Space Black', color: 0x373839 },
+  'aluminum-silver': { group: 'Aluminum', name: 'Silver', color: 0xd6d8dc },
+  'aluminum-midnight': { group: 'Aluminum', name: 'Midnight', color: 0x252c36 },
+  'aluminum-starlight': { group: 'Aluminum', name: 'Starlight', color: 0xd8cfc4 },
+  'aluminum-red': { group: 'Aluminum', name: '(PRODUCT)RED', color: 0xc22238 },
+  'steel-graphite': { group: 'Stainless steel', name: 'Graphite', color: 0x4c4e52 },
+  'steel-silver': { group: 'Stainless steel', name: 'Silver', color: 0xeaecef },
+  'steel-gold': { group: 'Stainless steel', name: 'Gold', color: 0xd8c19a },
+  'hermes-silver': { group: 'Hermès stainless steel', name: 'Silver', color: 0xeaecef },
+  'hermes-space-black': { group: 'Hermès stainless steel', name: 'Space Black', color: 0x1e2024 },
 } as const
 
 export type Series8Finish = keyof typeof series8Finishes
 
 export const bandColors = {
-  orange: { color: 0xe86230, sheen: 0xf59a62 },
-  green: { color: 0xa9dfa3, sheen: 0xd6f5d0 },
-  blue: { color: 0x5a6672, sheen: 0x9aa6b2 },
-  black: { color: 0x2a2a29, sheen: 0x575757 },
+  orange: { color: 0xea5524, sheen: 0xf79862 },
+  green: { color: 0x9ce359, sheen: 0xcff4a4 },
+  blue: { color: 0x35495c, sheen: 0x6f859a },
+  black: { color: 0x202124, sheen: 0x4b4d52 },
 } as const
+
+const sportLoopSheen: Record<string, number> = {
+  Midnight: 0x4c525e,
+  Starlight: 0xe8dfd3,
+  Red: 0xd8747c,
+}
 
 export type CaseFinish = keyof typeof caseFinishes
 export type WatchModel = 'ultra' | 'series8'
 export type WatchShape = 'rectangle' | 'round'
 export type BandColor = keyof typeof bandColors
 
-function makeMicroGrainTexture(size = 256, repeat = 10) {
-  const canvas = document.createElement('canvas')
-  canvas.width = size
-  canvas.height = size
-  const ctx = canvas.getContext('2d')!
-  const image = ctx.createImageData(size, size)
-  const data = image.data
-  let seed = 1337
-  for (let i = 0; i < data.length; i += 4) {
+function makeMicroGrainMaps(
+  size = 256,
+  repeat = 10,
+  normalStrength = 0.65,
+  roughnessMin = 0.88,
+  seedInit = 1337,
+) {
+  const height = new Float32Array(size * size)
+  let seed = seedInit
+  for (let i = 0; i < height.length; i++) {
     seed = (seed * 16807) % 2147483647
-    const value = 112 + ((seed & 0xff) % 32)
-    data[i] = value
-    data[i + 1] = value
-    data[i + 2] = value
-    data[i + 3] = 255
+    height[i] = (seed & 0xffff) / 65535
   }
-  ctx.putImageData(image, 0, 0)
-  const texture = new T.CanvasTexture(canvas)
-  texture.wrapS = T.RepeatWrapping
-  texture.wrapT = T.RepeatWrapping
-  texture.repeat.set(repeat, repeat)
-  return texture
+  // One-pass box blur with wraparound creates organic bead-blasted micro-pits.
+  const smooth = new Float32Array(size * size)
+  for (let y = 0; y < size; y++) {
+    const ym = ((y - 1 + size) % size) * size
+    const y0 = y * size
+    const yp = ((y + 1) % size) * size
+    for (let x = 0; x < size; x++) {
+      const xm = (x - 1 + size) % size
+      const xp = (x + 1) % size
+      smooth[y0 + x] =
+        (height[y0 + x] * 4 +
+          height[y0 + xm] +
+          height[y0 + xp] +
+          height[ym + x] +
+          height[yp + x]) /
+        8
+    }
+  }
+
+  const normalCanvas = document.createElement('canvas')
+  normalCanvas.width = normalCanvas.height = size
+  const normalCtx = normalCanvas.getContext('2d')!
+  const normalImg = normalCtx.createImageData(size, size)
+
+  const roughCanvas = document.createElement('canvas')
+  roughCanvas.width = roughCanvas.height = size
+  const roughCtx = roughCanvas.getContext('2d')!
+  const roughImg = roughCtx.createImageData(size, size)
+
+  for (let y = 0; y < size; y++) {
+    const ym = ((y - 1 + size) % size) * size
+    const y0 = y * size
+    const yp = ((y + 1) % size) * size
+    for (let x = 0; x < size; x++) {
+      const xm = (x - 1 + size) % size
+      const xp = (x + 1) % size
+      const dx = (smooth[y0 + xp] - smooth[y0 + xm]) * normalStrength
+      const dy = (smooth[yp + x] - smooth[ym + x]) * normalStrength
+      const len = Math.hypot(dx, dy, 1)
+      const idx = (y0 + x) * 4
+      normalImg.data[idx] = Math.round(((-dx / len) * 0.5 + 0.5) * 255)
+      normalImg.data[idx + 1] = Math.round(((-dy / len) * 0.5 + 0.5) * 255)
+      normalImg.data[idx + 2] = Math.round(((1 / len) * 0.5 + 0.5) * 255)
+      normalImg.data[idx + 3] = 255
+
+      const roughVal = Math.round(
+        (roughnessMin + smooth[y0 + x] * (1 - roughnessMin)) * 255,
+      )
+      roughImg.data[idx] = roughVal
+      roughImg.data[idx + 1] = roughVal
+      roughImg.data[idx + 2] = roughVal
+      roughImg.data[idx + 3] = 255
+    }
+  }
+  normalCtx.putImageData(normalImg, 0, 0)
+  roughCtx.putImageData(roughImg, 0, 0)
+
+  const configure = (canvas: HTMLCanvasElement) => {
+    const texture = new T.CanvasTexture(canvas)
+    texture.colorSpace = T.NoColorSpace
+    texture.wrapS = T.RepeatWrapping
+    texture.wrapT = T.RepeatWrapping
+    texture.repeat.set(repeat, repeat)
+    texture.anisotropy = 4
+    return texture
+  }
+  return { normalMap: configure(normalCanvas), roughnessMap: configure(roughCanvas) }
 }
 
 export function makeIwatch(initialCase: CaseFinish, initialBand: BandColor, environment: T.Texture) {
@@ -94,8 +175,9 @@ export function makeIwatch(initialCase: CaseFinish, initialBand: BandColor, envi
   const base = import.meta.env.BASE_URL
   const loader = new GLTFLoader()
 
-  const titaniumGrain = makeMicroGrainTexture(256, 14)
-  const elastomerGrain = makeMicroGrainTexture(256, 8)
+  const titaniumGrain = makeMicroGrainMaps(256, 16, 0.7, 0.88, 1337)
+  const aluminumGrain = makeMicroGrainMaps(256, 18, 0.48, 0.9, 2719)
+  const elastomerGrain = makeMicroGrainMaps(256, 10, 0.9, 0.92, 4211)
 
   const initCase = caseFinishes[initialCase]
   const initBand = bandColors[initialBand]
@@ -103,27 +185,34 @@ export function makeIwatch(initialCase: CaseFinish, initialBand: BandColor, envi
   const titanium = new T.MeshPhysicalMaterial({
     envMap: environment,
     color: initCase.color,
-    metalness: 0.98,
+    metalness: initCase.metalness,
     roughness: initCase.roughness,
-    bumpMap: titaniumGrain,
-    bumpScale: 0.0022,
+    normalMap: titaniumGrain.normalMap,
+    normalScale: new T.Vector2(0.32, 0.32),
+    roughnessMap: titaniumGrain.roughnessMap,
+    clearcoat: initCase.clearcoat,
+    clearcoatRoughness: initCase.clearcoatRoughness,
     envMapIntensity: initCase.envMapIntensity,
   })
   const bezelGasket = new T.MeshStandardMaterial({
-    color: 0x14161a,
-    metalness: 0.08,
-    roughness: 0.58,
-    envMapIntensity: 0.5,
+    envMap: environment,
+    color: 0x101215,
+    metalness: 0.04,
+    roughness: 0.78,
+    envMapIntensity: 0.4,
   })
   const sapphireGlass = new T.MeshPhysicalMaterial({
     envMap: environment,
     color: 0xffffff,
     transparent: true,
-    opacity: 0.1,
+    opacity: 0.14,
     metalness: 0,
-    roughness: 0.03,
+    roughness: 0.02,
     ior: 1.77,
-    envMapIntensity: 1.35,
+    reflectivity: 1.0,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.02,
+    envMapIntensity: 1.45,
     depthWrite: false,
   })
   const frontCrystal = {
@@ -132,7 +221,7 @@ export function makeIwatch(initialCase: CaseFinish, initialBand: BandColor, envi
     roughness: 0.02,
     ior: 1.77,
     // Sapphire over a black panel: the room stays faint and only softboxes read.
-    envMapIntensity: 0.2,
+    envMapIntensity: 0.22,
     toneMapped: false,
   }
   const oledBezel = new T.MeshPhysicalMaterial({
@@ -146,50 +235,62 @@ export function makeIwatch(initialCase: CaseFinish, initialBand: BandColor, envi
     emissiveIntensity: 1.0,
   })
   const ceramicBack = new T.MeshPhysicalMaterial({
-    color: 0x0e1014,
-    metalness: 0.08,
-    roughness: 0.1,
-    clearcoat: 0.95,
-    clearcoatRoughness: 0.06,
-    envMapIntensity: 0.9,
+    envMap: environment,
+    color: 0x0c0e12,
+    metalness: 0.05,
+    roughness: 0.08,
+    ior: 1.77,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.03,
+    envMapIntensity: 1.1,
   })
-  const sensorRings = new T.MeshStandardMaterial({
-    color: 0x48505c,
-    metalness: 0.88,
-    roughness: 0.18,
-    envMapIntensity: 1.0,
+  const sensorRings = new T.MeshPhysicalMaterial({
+    envMap: environment,
+    color: 0x444b56,
+    metalness: 0.92,
+    roughness: 0.16,
+    clearcoat: 0.15,
+    clearcoatRoughness: 0.1,
+    envMapIntensity: 1.15,
   })
   const engraving = new T.MeshStandardMaterial({
-    color: 0x9aa2ae,
-    metalness: 0.65,
-    roughness: 0.32,
+    envMap: environment,
+    color: 0x8d95a1,
+    metalness: 0.58,
+    roughness: 0.36,
+    envMapIntensity: 0.7,
   })
   const screwMetal = new T.MeshStandardMaterial({
+    envMap: environment,
     color: initCase.screw,
-    metalness: 0.94,
-    roughness: 0.2,
-    envMapIntensity: 1.0,
+    metalness: 0.95,
+    roughness: 0.18,
+    envMapIntensity: 1.1,
   })
   const buttonAccent = new T.MeshPhysicalMaterial({
+    envMap: environment,
     color: initBand.color,
-    metalness: 0.18,
-    roughness: 0.28,
-    clearcoat: 0.25,
-    clearcoatRoughness: 0.3,
-    envMapIntensity: 0.8,
+    // Satin anodized aluminum/enamel feel on the Action Button and Crown ring.
+    metalness: 0.52,
+    roughness: 0.34,
+    clearcoat: 0.18,
+    clearcoatRoughness: 0.26,
+    envMapIntensity: 0.95,
   })
   const bandSilicone = new T.MeshPhysicalMaterial({
+    envMap: environment,
     color: initBand.color,
     metalness: 0,
     // Fluoroelastomer has a dry, soft-touch surface: a broad dim highlight and
     // a pale bloom toward grazing angles instead of a plastic glint.
-    roughness: 0.82,
-    bumpMap: elastomerGrain,
-    bumpScale: 0.0025,
+    roughness: 0.84,
+    normalMap: elastomerGrain.normalMap,
+    normalScale: new T.Vector2(0.35, 0.35),
+    roughnessMap: elastomerGrain.roughnessMap,
     ior: 1.43,
-    specularIntensity: 0.32,
-    sheen: 0.55,
-    sheenRoughness: 0.5,
+    specularIntensity: 0.28,
+    sheen: 0.6,
+    sheenRoughness: 0.55,
     sheenColor: new T.Color(initBand.sheen),
     envMapIntensity: 0.55,
   })
@@ -197,13 +298,19 @@ export function makeIwatch(initialCase: CaseFinish, initialBand: BandColor, envi
   const caseFrom = {
     color: titanium.color.clone(),
     screw: screwMetal.color.clone(),
+    metalness: titanium.metalness,
     roughness: titanium.roughness,
+    clearcoat: titanium.clearcoat,
+    clearcoatRoughness: titanium.clearcoatRoughness,
     envMapIntensity: titanium.envMapIntensity,
   }
   const caseTo = {
     color: titanium.color.clone(),
     screw: screwMetal.color.clone(),
+    metalness: titanium.metalness,
     roughness: titanium.roughness,
+    clearcoat: titanium.clearcoat,
+    clearcoatRoughness: titanium.clearcoatRoughness,
     envMapIntensity: titanium.envMapIntensity,
   }
   let caseProgress = 1
@@ -222,11 +329,17 @@ export function makeIwatch(initialCase: CaseFinish, initialBand: BandColor, envi
     const spec = caseFinishes[finish]
     caseFrom.color.copy(titanium.color)
     caseFrom.screw.copy(screwMetal.color)
+    caseFrom.metalness = titanium.metalness
     caseFrom.roughness = titanium.roughness
+    caseFrom.clearcoat = titanium.clearcoat
+    caseFrom.clearcoatRoughness = titanium.clearcoatRoughness
     caseFrom.envMapIntensity = titanium.envMapIntensity
     caseTo.color.setHex(spec.color)
     caseTo.screw.setHex(spec.screw)
+    caseTo.metalness = spec.metalness
     caseTo.roughness = spec.roughness
+    caseTo.clearcoat = spec.clearcoat
+    caseTo.clearcoatRoughness = spec.clearcoatRoughness
     caseTo.envMapIntensity = spec.envMapIntensity
     caseProgress = 0
   }
@@ -247,7 +360,14 @@ export function makeIwatch(initialCase: CaseFinish, initialBand: BandColor, envi
       const t = T.MathUtils.smootherstep(caseProgress, 0, 1)
       titanium.color.lerpColors(caseFrom.color, caseTo.color, t)
       screwMetal.color.lerpColors(caseFrom.screw, caseTo.screw, t)
+      titanium.metalness = T.MathUtils.lerp(caseFrom.metalness, caseTo.metalness, t)
       titanium.roughness = T.MathUtils.lerp(caseFrom.roughness, caseTo.roughness, t)
+      titanium.clearcoat = T.MathUtils.lerp(caseFrom.clearcoat, caseTo.clearcoat, t)
+      titanium.clearcoatRoughness = T.MathUtils.lerp(
+        caseFrom.clearcoatRoughness,
+        caseTo.clearcoatRoughness,
+        t,
+      )
       titanium.envMapIntensity = T.MathUtils.lerp(
         caseFrom.envMapIntensity,
         caseTo.envMapIntensity,
@@ -300,7 +420,13 @@ export function makeIwatch(initialCase: CaseFinish, initialBand: BandColor, envi
       Bezel: oledBezel, Display: oledScreen, CeramicBack: ceramicBack, SensorHousing: sensorRings,
       SensorLenses: ceramicBack, Speaker: bezelGasket, Engraving: engraving, LoopTrim: bezelGasket,
     }
-    const seriesCase = series8 ? new T.MeshStandardMaterial({ envMap: environment }) : undefined
+    const seriesCase = series8
+      ? new T.MeshPhysicalMaterial({
+          envMap: environment,
+          normalScale: new T.Vector2(0.28, 0.28),
+        })
+      : undefined
+    let seriesGlass: T.MeshPhysicalMaterial | undefined
     root.traverse((part) => {
       if (!(part instanceof T.Mesh)) return
       if (series8) {
@@ -345,13 +471,14 @@ export function makeIwatch(initialCase: CaseFinish, initialBand: BandColor, envi
       // Shallow the front profile about its seated edge in both morph poses.
       glass.scale.z = 0.7
       glass.position.z += seam * (1 - glass.scale.z)
-      glass.material = new T.MeshPhysicalMaterial({
-        ...frontCrystal, color: 0, roughness: 0.065, envMapIntensity: 0.95,
+      seriesGlass = new T.MeshPhysicalMaterial({
+        ...frontCrystal, color: 0, roughness: 0.055, envMapIntensity: 1.05,
         // Screen-blend the reflection so bright icon details retain their contrast.
-        transparent: true, opacity: 0.42, premultipliedAlpha: true, depthWrite: false,
+        transparent: true, opacity: 0.44, premultipliedAlpha: true, depthWrite: false,
         blending: T.CustomBlending, blendSrc: T.OneMinusDstColorFactor, blendDst: T.OneFactor,
         blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor,
       })
+      glass.material = seriesGlass
       glass.raycast = () => {}
       screen.parent!.add(glass)
       const geometry = screen.geometry.clone()
@@ -434,17 +561,48 @@ export function makeIwatch(initialCase: CaseFinish, initialBand: BandColor, envi
       return true
     }
     if (series8) {
-      const fabrics = await gltf.parser.getDependencies('material') as T.MeshStandardMaterial[]
+      const rawFabrics = await gltf.parser.getDependencies('material') as T.MeshStandardMaterial[]
+      // Upgrade the woven nylon Sport Loop to physical fabric with grazing sheen.
+      const fabrics = rawFabrics.map((source) => {
+        if (source.map) source.map.anisotropy = 4
+        if (source.normalMap) source.normalMap.anisotropy = 4
+        return new T.MeshPhysicalMaterial({
+          name: source.name,
+          envMap: environment,
+          map: source.map,
+          normalMap: source.normalMap,
+          normalScale: new T.Vector2(1.15, 1.15),
+          side: T.DoubleSide,
+          metalness: 0,
+          roughness: 0.9,
+          sheen: 0.85,
+          sheenRoughness: 0.7,
+          sheenColor: new T.Color(sportLoopSheen[source.name] ?? 0x999999),
+          envMapIntensity: 0.65,
+        })
+      })
       const loops = ['SportLoop0', 'SportLoop1'].map(meshNamed)
       return {
         ...asset,
         setSeriesCase(id: Series8Finish) {
           const { group, color } = series8Finishes[id]
           const aluminum = group === 'Aluminum'
+          const coatedSteel = !aluminum && id !== 'steel-silver' && id !== 'hermes-silver'
           seriesCase!.color.setHex(color)
-          // The anodized surface scatters the studio lights into a broad satin highlight.
-          seriesCase!.metalness = aluminum ? 0.9 : 1
-          seriesCase!.roughness = aluminum ? 0.48 : 0.12
+          // Bead-blasted anodized aluminum scatters studio lights softly;
+          // 316L stainless steel is mirror-polished, with PVD/DLC adding optical depth.
+          seriesCase!.metalness = aluminum ? 0.88 : coatedSteel ? 0.98 : 1
+          seriesCase!.roughness = aluminum ? 0.38 : coatedSteel ? 0.08 : 0.065
+          seriesCase!.normalMap = aluminum ? aluminumGrain.normalMap : null
+          seriesCase!.roughnessMap = aluminum ? aluminumGrain.roughnessMap : null
+          seriesCase!.clearcoat = aluminum ? 0.12 : coatedSteel ? 0.22 : 0
+          seriesCase!.clearcoatRoughness = aluminum ? 0.36 : 0.04
+          seriesCase!.envMapIntensity = aluminum ? 1.1 : coatedSteel ? 1.3 : 1.25
+          seriesCase!.needsUpdate = true
+          if (seriesGlass) {
+            // Aluminum Series 8 uses Ion-X glass (IOR 1.52); Steel/Hermès uses Sapphire (IOR 1.77).
+            seriesGlass.ior = aluminum ? 1.52 : 1.77
+          }
         },
         setSportLoop(name: string) {
           const fabric = fabrics.find(material => material.name === name)

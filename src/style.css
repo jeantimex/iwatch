@@ -216,22 +216,22 @@ h1 {
   cursor: pointer;
 }
 .swatch[data-case='natural'] {
-  background: #c7bca9 linear-gradient(135deg, #e7dfd1, #c2b6a3 55%, #8d8271);
+  background: #c9bfb2 linear-gradient(135deg, #e7dfd1, #c9bfb2 55%, #8d8271);
 }
 .swatch[data-case='black'] {
-  background: #232529 linear-gradient(135deg, #565a61, #26282d 55%, #111316);
+  background: #232529 linear-gradient(135deg, #4b4f56, #25272b 55%, #111316);
 }
 .swatch[data-band='green'] {
-  background: #9fe094 linear-gradient(135deg, #cbf5c3, #9fe094 56%, #62a858);
+  background: #9ce359 linear-gradient(135deg, #ccf69e, #9ce359 56%, #5da125);
 }
 .swatch[data-band='orange'] {
-  background: #f0652a linear-gradient(135deg, #ff9160, #f0652a 56%, #b3400f);
+  background: #ea5524 linear-gradient(135deg, #ff8654, #ea5524 56%, #b2370d);
 }
 .swatch[data-band='black'] {
-  background: #26272a linear-gradient(135deg, #55575c, #26272a 56%, #0e0f10);
+  background: #202124 linear-gradient(135deg, #4b4d52, #202124 56%, #0c0d0e);
 }
 .swatch[data-band='blue'] {
-  background: #4e6276 linear-gradient(135deg, #8198ae, #4e6276 56%, #2c3a48);
+  background: #35495c linear-gradient(135deg, #627b92, #35495c 56%, #1c2936);
 }
 .swatch[data-loop='Midnight'] { background: #302e2d; }
 .swatch[data-loop='Starlight'] { background: #b5aa99; }
