@@ -221,17 +221,17 @@ h1 {
 .swatch[data-case='black'] {
   background: #232529 linear-gradient(135deg, #565a61, #26282d 55%, #111316);
 }
-.swatch[data-band='red'] {
-  background: #d6242c linear-gradient(135deg, #f75c63, #d6242c 56%, #8e1319);
+.swatch[data-band='green'] {
+  background: #9fe094 linear-gradient(135deg, #cbf5c3, #9fe094 56%, #62a858);
 }
 .swatch[data-band='orange'] {
-  background: #e5531a linear-gradient(135deg, #ff8552, #e5531a 56%, #a3330a);
+  background: #f0652a linear-gradient(135deg, #ff9160, #f0652a 56%, #b3400f);
 }
 .swatch[data-band='black'] {
-  background: #1d2026 linear-gradient(135deg, #4b5059, #1f2329 56%, #0c0e12);
+  background: #26272a linear-gradient(135deg, #55575c, #26272a 56%, #0e0f10);
 }
-.swatch[data-band='navy'] {
-  background: #243b5e linear-gradient(135deg, #4d6c99, #243b5e 56%, #132138);
+.swatch[data-band='blue'] {
+  background: #4e6276 linear-gradient(135deg, #8198ae, #4e6276 56%, #2c3a48);
 }
 .swatch[data-loop='Midnight'] { background: #302e2d; }
 .swatch[data-loop='Starlight'] { background: #b5aa99; }

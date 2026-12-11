@@ -1,35 +1,79 @@
 import * as T from 'three'
 
 export function lightStudio(renderer: T.WebGLRenderer, scene: T.Scene) {
-  // Broad window light and a narrow bounce on the opposite side describe the
-  // curvature of the case. A dark card leaves a clean break in the reflections.
+  // A product table: softboxes around a dim room. Metal needs the contrast
+  // between lit and unlit directions, and the flat crystal stays close to black
+  // except where one card grazes its corner.
   const studio = new T.Scene()
-  studio.background = new T.Color(0.18, 0.185, 0.19)
+  const room = new T.Mesh(
+    new T.SphereGeometry(40, 48, 24),
+    new T.ShaderMaterial({
+      side: T.BackSide,
+      vertexShader: `
+        varying vec3 direction;
+        void main(){
+          direction=position;
+          gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        }`,
+      fragmentShader: `
+        varying vec3 direction;
+        void main(){
+          vec3 d=normalize(direction);
+          // Pale walls and a lighter ceiling. A black flag directly behind the
+          // camera is all the flat crystal can see at rest, so the panel reads
+          // as black, while the satin case still gathers the walls around it.
+          float wall=mix(.3,.5,smoothstep(-.5,.75,d.y));
+          float flag=smoothstep(.93,.985,d.z);
+          gl_FragColor=vec4(vec3(.99,1.,1.02)*wall*(1.-.92*flag),1.);
+        }`,
+    }),
+  )
+  studio.add(room)
+
+  // Softbox faces fall off toward their frames instead of ending at a hard edge.
+  const face = document.createElement('canvas')
+  face.width = face.height = 64
+  const ctx = face.getContext('2d')!
+  ctx.fillRect(0, 0, 64, 64)
+  ctx.filter = 'blur(5px)'
+  ctx.fillStyle = '#fff'
+  ctx.fillRect(9, 9, 46, 46)
+  const diffuser = new T.CanvasTexture(face)
   const panel = new T.PlaneGeometry()
-  function card(width: number, height: number, position: T.Vector3, radiance: T.Color, tilt = 0) {
-    const mesh = new T.Mesh(panel, new T.MeshBasicMaterial({ color: radiance }))
+  const cards: T.Material[] = []
+  function card(width: number, height: number, position: [number, number, number], radiance: T.Color, tilt = 0) {
+    const material = new T.MeshBasicMaterial({ color: radiance, map: diffuser, side: T.DoubleSide })
+    const mesh = new T.Mesh(panel, material)
     mesh.scale.set(width, height, 1)
-    mesh.position.copy(position)
+    mesh.position.set(...position)
     mesh.lookAt(0, 0, 0)
     mesh.rotateZ(tilt)
     studio.add(mesh)
-    return mesh.material
+    cards.push(material)
   }
-  const cards = [
-    card(6, 9, new T.Vector3(-3.4, 3.2, 4.8), new T.Color(4.8, 4.65, 4.45)),
-    card(2.3, 10, new T.Vector3(5, 0.8, 1.8), new T.Color(1.85, 1.95, 2.1)),
-    card(7, 4, new T.Vector3(0.5, 5.3, -3.8), new T.Color(2.1, 2.12, 2.16)),
-    card(7, 8, new T.Vector3(2.8, -2, 5.5), new T.Color(0.035, 0.038, 0.04)),
-    // A slim bounce beside the camera gives the flat crystal a reflection at rest.
-    card(0.48, 5, new T.Vector3(-0.38, 0.3, 4.6), new T.Color(2.0, 2.05, 2.1), -0.55),
-  ]
+  // Key softbox, matching the direction of the shadow-casting light.
+  card(8, 8, [-5.2, 5, 6.6], new T.Color(6.4, 6.2, 5.9))
+  // Tall strips draw a continuous highlight down each side of the case.
+  card(1.5, 13, [8, 0.6, 2.4], new T.Color(7.2, 7.5, 8))
+  card(1.8, 13, [-8.5, 0, -2], new T.Color(4.6, 4.7, 4.9))
+  // Overhead and rear boxes keep the band and the back lit as the watch turns.
+  card(9, 5, [0.5, 9, -1], new T.Color(3.4, 3.42, 3.5))
+  card(9, 9, [2.5, 2.5, -9], new T.Color(2.3, 2.3, 2.36))
+  // The table bounces a little light back into the underside.
+  card(16, 16, [0, -9, 1], new T.Color(1.3, 1.3, 1.32))
+  // One corner of this card crosses the screen at rest as a faint diagonal sheen.
+  card(6, 6, [-2.2, 2.2, 10], new T.Color(0.8, 0.82, 0.85), Math.PI / 4)
+
   const pmrem = new T.PMREMGenerator(renderer)
-  scene.environment = pmrem.fromScene(studio, 0.08).texture
+  scene.environment = pmrem.fromScene(studio, 0.015).texture
   pmrem.dispose()
   panel.dispose()
+  diffuser.dispose()
+  room.geometry.dispose()
+  room.material.dispose()
   for (const material of cards) material.dispose()
 
-  const key = new T.DirectionalLight(0xfff8ef, 1.25)
+  const key = new T.DirectionalLight(0xfff6ea, 1.1)
   key.position.set(-7, 8, 7)
   key.castShadow = true
   key.shadow.mapSize.set(2048, 2048)

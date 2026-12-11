@@ -35,8 +35,8 @@ const BAND_ACCENTS = new Set(['obj_26', 'obj_34'])
 const BAND_SILICONE = new Set(['obj_94', 'obj_95'])
 
 export const caseFinishes = {
-  natural: { color: 0xc2bbb0, roughness: 0.35, envMapIntensity: 1.05, screw: 0x767d87 },
-  black: { color: 0x4b4c4e, roughness: 0.34, envMapIntensity: 0.95, screw: 0x2e3238 },
+  natural: { color: 0xd0c6ba, roughness: 0.46, envMapIntensity: 1.05, screw: 0x767d87 },
+  black: { color: 0x827f7e, roughness: 0.44, envMapIntensity: 0.95, screw: 0x2e3238 },
 } as const
 
 export const series8Finishes = {
@@ -54,10 +54,10 @@ export const series8Finishes = {
 export type Series8Finish = keyof typeof series8Finishes
 
 export const bandColors = {
-  red: { color: 0xad1622, sheen: 0x79202a },
-  orange: { color: 0xc74912, sheen: 0x9b491f },
-  black: { color: 0x1d2026, sheen: 0x454b57 },
-  navy: { color: 0x243b5e, sheen: 0x4f6c96 },
+  orange: { color: 0xe86230, sheen: 0xf59a62 },
+  green: { color: 0xa9dfa3, sheen: 0xd6f5d0 },
+  blue: { color: 0x5a6672, sheen: 0x9aa6b2 },
+  black: { color: 0x2a2a29, sheen: 0x575757 },
 } as const
 
 export type CaseFinish = keyof typeof caseFinishes
@@ -129,9 +129,10 @@ export function makeIwatch(initialCase: CaseFinish, initialBand: BandColor, envi
   const frontCrystal = {
     envMap: environment,
     metalness: 0,
-    roughness: 0.04,
+    roughness: 0.02,
     ior: 1.77,
-    envMapIntensity: 0.38,
+    // Sapphire over a black panel: the room stays faint and only softboxes read.
+    envMapIntensity: 0.2,
     toneMapped: false,
   }
   const oledBezel = new T.MeshPhysicalMaterial({
@@ -180,13 +181,15 @@ export function makeIwatch(initialCase: CaseFinish, initialBand: BandColor, envi
   const bandSilicone = new T.MeshPhysicalMaterial({
     color: initBand.color,
     metalness: 0,
-    roughness: 0.62,
+    // Fluoroelastomer has a dry, soft-touch surface: a broad dim highlight and
+    // a pale bloom toward grazing angles instead of a plastic glint.
+    roughness: 0.82,
     bumpMap: elastomerGrain,
     bumpScale: 0.0025,
     ior: 1.43,
-    specularIntensity: 0.46,
-    sheen: 0.05,
-    sheenRoughness: 0.72,
+    specularIntensity: 0.32,
+    sheen: 0.55,
+    sheenRoughness: 0.5,
     sheenColor: new T.Color(initBand.sheen),
     envMapIntensity: 0.55,
   })
@@ -440,8 +443,8 @@ export function makeIwatch(initialCase: CaseFinish, initialBand: BandColor, envi
           const aluminum = group === 'Aluminum'
           seriesCase!.color.setHex(color)
           // The anodized surface scatters the studio lights into a broad satin highlight.
-          seriesCase!.metalness = aluminum ? 0.57 : 1
-          seriesCase!.roughness = aluminum ? 0.57 : 0.16
+          seriesCase!.metalness = aluminum ? 0.9 : 1
+          seriesCase!.roughness = aluminum ? 0.48 : 0.12
         },
         setSportLoop(name: string) {
           const fabric = fabrics.find(material => material.name === name)

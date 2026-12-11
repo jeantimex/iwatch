@@ -28,8 +28,9 @@ export function startViewer(
   renderer.setClearColor(0, 0)
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFShadowMap
-  renderer.toneMapping = T.ACESFilmicToneMapping
-  renderer.toneMappingExposure = 1.05
+  // The neutral curve keeps the finish and band colors at their chosen hues.
+  renderer.toneMapping = T.NeutralToneMapping
+  renderer.toneMappingExposure = 1
 
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(32, 1, 0.1, 180)
