@@ -24,15 +24,29 @@ On the Vite server, open `/` for the watch or [`/comparison/`](comparison/index.
 
 ## How the grid works
 
-**Follow the gold circle.** It represents Contacts in the Apple Watch simulator. Pull the menu up one row and Contacts moves about 107 pixels, shrinking from a radius of 53.5 to 47.8 pixels. The uppermost icons travel much less and almost disappear. Every icon gets the same drag offset. Its position on the screen determines how much of that movement you see.
+**Start with one circle at the center of the screen.** Add its neighbors, stagger the rows, then bend the grid and resize the circles. Follow the gold circle through all five steps. It represents Contacts in [simulator frame p00](comparison/references/p00.png).
 
-![Contacts moves from the middle of p00 to one row above the middle in p01. The center panel animates the same 13 slots.](docs/layout/contacts-drag.svg)
+![Five steps build the menu from one circle. First add a row, then a honeycomb. Apply the calibrated centers before changing the radii.](docs/layout/build-grid.svg)
 
-The two endpoints use the calibrated layout. The animation samples the motion curve between them. The watch uses its own app list, with Calendar initially centered. The following measurements describe the **rectangular display**. The custom [round display](src/device/round-grid.ts) compresses distances radially.
+The animation separates the steps so you can see what each one changes. The viewer calculates the final center and radius together. The watch uses its own app list, with Calendar initially centered. This walkthrough covers the **rectangular display**. The custom [round display](src/device/round-grid.ts) compresses distances radially.
 
-### 1. Start with a staggered grid
+### 1. Place the first row
 
-Number rows and columns from zero. Center each row independently. A four-icon row lands at −1.5, −0.5, 0.5 and 1.5 columns. A five-icon row lands at −2, −1, 0, 1 and 2. The half-column offset gives the honeycomb its shape.
+The 422 × 514 screen has its center at (211, 257). Start with a radius of 40 pixels and place the two neighbors one column away. For this flat sketch, use the nominal drag pitch of 114 pixels horizontally and 106 vertically.
+
+```text
+left neighbor      Contacts       right neighbor
+(97, 257)          (211, 257)     (325, 257)
+211 − 114          211            211 + 114
+```
+
+### 2. Turn rows into a honeycomb
+
+Slide the upper row sideways. At zero offset, the mint circle sits directly above the gold one. At half a column, it is equally far from both lower circles. This is the stagger that gives the grid its shape.
+
+![Three examples shift the upper row by 0, 28.5 and 57 pixels while the lower row stays fixed.](docs/layout/stagger-effect.svg)
+
+The code gets this offset by centering each row independently. Number rows and columns from zero. A four-icon row lands at −1.5, −0.5, 0.5 and 1.5 columns. A five-icon row lands at −2, −1, 0, 1 and 2.
 
 ```text
 u = column − (iconsInRow − 1) / 2 + panX
@@ -41,7 +55,7 @@ v = row − focusRow + panY
 
 Here `u` and `v` count **slots**, with positive directions right and down. The watch starts with `focusRow = 3`. Its gesture code stores a column as 92 logical units and a row as 80. The [comparison slots](comparison/slots.json) already use Contacts as their origin because the simulator shows only part of the menu.
 
-### 2. Find out what a flat grid misses
+### 3. Bend the rows and resize the icons
 
 Look at the four icons directly above Contacts in [p00](comparison/references/p00.png). A flat grid would put all four centers at the same height. The measured inner pair sits at **y = 152** and the outer pair at **y = 162**. Moving sideways changes the vertical position as well as the radius.
 
@@ -56,6 +70,12 @@ radius  = R(u, v)
 ```
 
 We assume mirror symmetry. Reflecting a slot left to right changes the sign of X, while Y and R stay the same. Reflecting top to bottom changes the sign of Y. That lets us store one quadrant, spanning 2.5 columns and 3.5 rows.
+
+### 4. Move the whole grid
+
+Subtract one from `panY` and keep every icon in its original slot. Contacts travels up about 107 pixels, shrinking from a radius of 53.5 to 47.8 pixels. The uppermost icons travel much less and almost disappear. Every icon gets the same logical offset. The projection determines how far each one travels on screen.
+
+![Contacts moves from the middle of p00 to one row above the middle in p01. The center panel animates the same 13 slots.](docs/layout/contacts-drag.svg)
 
 ## From simulator screenshots to a fitted surface
 
