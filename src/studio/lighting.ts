@@ -21,7 +21,10 @@ export function lightStudio(renderer: T.WebGLRenderer, scene: T.Scene) {
           vec3 d=normalize(direction);
           // Controlled studio walls and a slightly brighter ceiling. A black flag
           // directly behind the camera keeps the flat OLED crystal deep black.
-          float wall=mix(.18,.36,smoothstep(-.55,.75,d.y));
+          float wall=mix(.085,.31,smoothstep(-.55,.85,d.y));
+          // Broad side bounce gives flat button caps a gradient between strip lights.
+          float bounce=smoothstep(.45,.98,abs(d.x)) * smoothstep(-.75,.55,d.y+.32*d.z);
+          wall+=.24*bounce;
           float flag=smoothstep(.92,.985,d.z);
           gl_FragColor=vec4(vec3(.98,1.,1.03)*wall*(1.-.94*flag),1.);
         }`,
@@ -68,15 +71,15 @@ export function lightStudio(renderer: T.WebGLRenderer, scene: T.Scene) {
     cards.push(material)
   }
   // Warm-neutral key softbox, matching the shadow-casting key light.
-  card(8.5, 8.5, [-5.4, 5.2, 6.5], new T.Color(7.2, 6.95, 6.55))
+  card(7.5, 10, [-5.4, 5.2, 6.5], new T.Color(6.4, 6.25, 6.0), -0.22)
   // Tall crisp strip lights draw continuous vertical highlights down case flanks.
-  card(1.4, 14, [8.2, 0.8, 2.5], new T.Color(8.2, 8.6, 9.2))
-  card(1.7, 14, [-8.6, 0.2, -1.8], new T.Color(5.2, 5.35, 5.6))
+  card(2.6, 17, [8.2, 0.8, 2.5], new T.Color(5.1, 5.3, 5.6), 0.1)
+  card(2.4, 16, [-8.6, 0.2, -1.8], new T.Color(4.1, 4.25, 4.5), -0.16)
   // Overhead and rear softboxes separate the band, lugs, and ceramic back.
-  card(9.5, 5.2, [0.4, 9.2, -0.8], new T.Color(3.9, 3.95, 4.1))
+  card(12, 4.2, [0.4, 9.2, -0.8], new T.Color(5.2, 5.3, 5.5))
   card(9.5, 9.5, [2.6, 2.6, -9.2], new T.Color(2.8, 2.9, 3.05))
   // Table bounce lifts the underside without washing out the shadow.
-  card(16, 16, [0, -9.2, 1], new T.Color(1.25, 1.27, 1.3))
+  card(16, 16, [0, -9.2, 1], new T.Color(0.88, 0.9, 0.94))
   // Subtle dark negative-fill card adds crisp tonal separation on mirror steel.
   card(4.5, 11, [5.5, -1.2, 7.2], new T.Color(0.03, 0.03, 0.035), 0, false)
   // One corner of this card grazes the screen at rest as a faint diagonal sheen.
@@ -91,7 +94,7 @@ export function lightStudio(renderer: T.WebGLRenderer, scene: T.Scene) {
   room.material.dispose()
   for (const material of cards) material.dispose()
 
-  const key = new T.DirectionalLight(0xfff7ec, 1.25)
+  const key = new T.DirectionalLight(0xfff7ec, 1.05)
   key.position.set(-7, 8, 7)
   key.castShadow = true
   key.shadow.mapSize.set(2048, 2048)
@@ -106,8 +109,10 @@ export function lightStudio(renderer: T.WebGLRenderer, scene: T.Scene) {
   key.shadow.camera.updateProjectionMatrix()
   key.shadow.bias = -0.00008
   key.shadow.normalBias = 0.004
-  key.shadow.radius = 2.4
-  key.shadow.intensity = 0.78
+  // The baked recess shading carries the small details. Keep the cast
+  // shadow across the far side of the band soft like a large diffuser.
+  key.shadow.radius = 7
+  key.shadow.intensity = 0.58
   scene.add(key)
 
   // Cool rim light carves out the crown, lugs, and band ribs against the studio.
@@ -116,7 +121,7 @@ export function lightStudio(renderer: T.WebGLRenderer, scene: T.Scene) {
   scene.add(rim)
 
   // Gentle studio fill keeps matte fluoroelastomer and woven nylon shadows natural.
-  const fill = new T.HemisphereLight(0xf6f8fb, 0x7c8796, 0.22)
+  const fill = new T.HemisphereLight(0xf6f8fb, 0x7c8796, 0.14)
   scene.add(fill)
 
   return scene.environment

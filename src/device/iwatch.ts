@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { shapeTransitionSeconds } from './round-grid'
 import { makeDigitalCrown } from './digital-crown'
 import { makeWatchDisplay } from './watch-display'
+import { blendOcclusion, loadOcclusion } from './occlusion'
 
 // Shared studio coordinates keep the display plane fixed when swapping cases.
 export const displayDepth = 4.42
@@ -37,19 +38,19 @@ const BAND_SILICONE = new Set(['obj_94', 'obj_95'])
 export const caseFinishes = {
   // Grade 5 bead-blasted Natural Titanium vs satin DLC PVD Black Titanium.
   natural: {
-    color: 0xc9bfb2,
+    color: 0xc2bbb1,
     metalness: 0.98,
-    roughness: 0.4,
+    roughness: 0.45,
     clearcoat: 0,
     clearcoatRoughness: 0.35,
-    envMapIntensity: 1.15,
+    envMapIntensity: 1.02,
     screw: 0x7c818a,
   },
   black: {
-    color: 0x35373b,
+    color: 0x414247,
     metalness: 0.94,
     roughness: 0.35,
-    clearcoat: 0.14,
+    clearcoat: 0.08,
     clearcoatRoughness: 0.28,
     envMapIntensity: 1.3,
     screw: 0x222529,
@@ -71,7 +72,7 @@ export const series8Finishes = {
 export type Series8Finish = keyof typeof series8Finishes
 
 export const bandColors = {
-  orange: { color: 0xea5524, sheen: 0xf79862 },
+  orange: { color: 0xe8612e, sheen: 0xffb387 },
   green: { color: 0x9ce359, sheen: 0xcff4a4 },
   blue: { color: 0x35495c, sheen: 0x6f859a },
   black: { color: 0x202124, sheen: 0x4b4d52 },
@@ -175,9 +176,11 @@ export function makeIwatch(initialCase: CaseFinish, initialBand: BandColor, envi
   const base = import.meta.env.BASE_URL
   const loader = new GLTFLoader()
 
-  const titaniumGrain = makeMicroGrainMaps(256, 16, 0.7, 0.88, 1337)
-  const aluminumGrain = makeMicroGrainMaps(256, 18, 0.48, 0.9, 2719)
-  const elastomerGrain = makeMicroGrainMaps(256, 10, 0.9, 0.92, 4211)
+  // The Ultra case UVs already span many tiles. Its band and the Series 8
+  // case each use a single UV atlas.
+  const titaniumGrain = makeMicroGrainMaps(256, 0.55, 0.48, 0.8, 1337)
+  const aluminumGrain = makeMicroGrainMaps(256, 12, 0.42, 0.87, 2719)
+  const elastomerGrain = makeMicroGrainMaps(256, 8, 0.76, 0.85, 4211)
 
   const initCase = caseFinishes[initialCase]
   const initBand = bandColors[initialBand]
@@ -188,7 +191,7 @@ export function makeIwatch(initialCase: CaseFinish, initialBand: BandColor, envi
     metalness: initCase.metalness,
     roughness: initCase.roughness,
     normalMap: titaniumGrain.normalMap,
-    normalScale: new T.Vector2(0.32, 0.32),
+    normalScale: new T.Vector2(0.095, 0.095),
     roughnessMap: titaniumGrain.roughnessMap,
     clearcoat: initCase.clearcoat,
     clearcoatRoughness: initCase.clearcoatRoughness,
@@ -283,16 +286,16 @@ export function makeIwatch(initialCase: CaseFinish, initialBand: BandColor, envi
     metalness: 0,
     // Fluoroelastomer has a dry, soft-touch surface: a broad dim highlight and
     // a pale bloom toward grazing angles instead of a plastic glint.
-    roughness: 0.84,
+    roughness: 0.55,
     normalMap: elastomerGrain.normalMap,
     normalScale: new T.Vector2(0.35, 0.35),
     roughnessMap: elastomerGrain.roughnessMap,
     ior: 1.43,
-    specularIntensity: 0.28,
-    sheen: 0.6,
-    sheenRoughness: 0.55,
+    specularIntensity: 1,
+    sheen: 0.42,
+    sheenRoughness: 0.54,
     sheenColor: new T.Color(initBand.sheen),
-    envMapIntensity: 0.55,
+    envMapIntensity: 0.72,
   })
 
   const caseFrom = {
@@ -392,9 +395,14 @@ export function makeIwatch(initialCase: CaseFinish, initialBand: BandColor, envi
 
   async function loadModel(modelId: WatchModel) {
     const series8 = modelId === 'series8'
-    const file = series8 ? 'apple-watch-series-8.glb' : 'apple-watch-round.glb'
-    const gltf = await loader.loadAsync(`${base}models/${file}`)
+    const file = base + 'models/' + (series8 ? 'apple-watch-series-8' : 'apple-watch-round')
+    const model = loader.loadAsync(file + '.glb')
+    const [gltf, aoMap] = await Promise.all([model, loadOcclusion(file + '.ao', model)])
     const root = gltf.scene
+    if (!series8) {
+      titanium.aoMap = bandSilicone.aoMap = buttonAccent.aoMap = aoMap
+      titanium.aoMapIntensity = 0.88
+    }
 
     // Remove embedded camera nodes from the exported scene.
     for (const child of [...root.children]) {
@@ -424,6 +432,8 @@ export function makeIwatch(initialCase: CaseFinish, initialBand: BandColor, envi
       ? new T.MeshPhysicalMaterial({
           envMap: environment,
           normalScale: new T.Vector2(0.28, 0.28),
+          aoMap,
+          aoMapIntensity: 0.88,
         })
       : undefined
     let seriesGlass: T.MeshPhysicalMaterial | undefined
@@ -520,6 +530,7 @@ export function makeIwatch(initialCase: CaseFinish, initialBand: BandColor, envi
     let weight = 0, start = 0, target = 0, elapsed = 0
     function pose(value: number) {
       weight = value
+      if (aoMap) blendOcclusion(aoMap, value)
       for (const mesh of morphMeshes) mesh.morphTargetInfluences![0] = value
       const t = series8 ? value : 1 - value
       const sourceWidth = T.MathUtils.lerp(sizes.rectangle.x, sizes.round.x, t)
@@ -571,14 +582,15 @@ export function makeIwatch(initialCase: CaseFinish, initialBand: BandColor, envi
           envMap: environment,
           map: source.map,
           normalMap: source.normalMap,
-          normalScale: new T.Vector2(1.15, 1.15),
+          normalScale: source.normalScale.clone().multiplyScalar(1.35),
+          aoMap,
           side: T.DoubleSide,
           metalness: 0,
-          roughness: 0.9,
-          sheen: 0.85,
-          sheenRoughness: 0.7,
+          roughness: 0.87,
+          sheen: 0.88,
+          sheenRoughness: 0.54,
           sheenColor: new T.Color(sportLoopSheen[source.name] ?? 0x999999),
-          envMapIntensity: 0.65,
+          envMapIntensity: 0.55,
         })
       })
       const loops = ['SportLoop0', 'SportLoop1'].map(meshNamed)
@@ -591,13 +603,13 @@ export function makeIwatch(initialCase: CaseFinish, initialBand: BandColor, envi
           seriesCase!.color.setHex(color)
           // Bead-blasted anodized aluminum scatters studio lights softly;
           // 316L stainless steel is mirror-polished, with PVD/DLC adding optical depth.
-          seriesCase!.metalness = aluminum ? 0.88 : coatedSteel ? 0.98 : 1
-          seriesCase!.roughness = aluminum ? 0.38 : coatedSteel ? 0.08 : 0.065
+          seriesCase!.metalness = aluminum ? 0.93 : coatedSteel ? 0.98 : 1
+          seriesCase!.roughness = aluminum ? 0.42 : coatedSteel ? 0.145 : 0.115
           seriesCase!.normalMap = aluminum ? aluminumGrain.normalMap : null
           seriesCase!.roughnessMap = aluminum ? aluminumGrain.roughnessMap : null
-          seriesCase!.clearcoat = aluminum ? 0.12 : coatedSteel ? 0.22 : 0
-          seriesCase!.clearcoatRoughness = aluminum ? 0.36 : 0.04
-          seriesCase!.envMapIntensity = aluminum ? 1.1 : coatedSteel ? 1.3 : 1.25
+          seriesCase!.clearcoat = aluminum ? 0.045 : coatedSteel ? 0.16 : 0
+          seriesCase!.clearcoatRoughness = aluminum ? 0.36 : 0.1
+          seriesCase!.envMapIntensity = aluminum ? 0.95 : coatedSteel ? 1.12 : 1.05
           seriesCase!.needsUpdate = true
           if (seriesGlass) {
             // Aluminum Series 8 uses Ion-X glass (IOR 1.52); Steel/Hermès uses Sapphire (IOR 1.77).
