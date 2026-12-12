@@ -30,48 +30,180 @@ On the Vite server, open `/` for the watch or [`/comparison/`](comparison/index.
 
 The animation separates the steps so you can see what each one changes. The viewer calculates the final center and radius together. The watch uses its own app list, with Calendar initially centered. This walkthrough covers the **rectangular display**. The custom [round display](src/device/round-grid.ts) compresses distances radially.
 
-### 1. Place the first row
+**Try it yourself.** Create `grid.html` anywhere and paste in this starter. Add each step's JavaScript **inside the same script tag**, below the previous step. Save and refresh after each step. You only need a browser. By step 5 you will have recreated the 13 visible circles in [p00](comparison/references/p00.png).
 
-The 422 × 514 screen has its center at (211, 257). Start with a radius of 40 pixels and place the two neighbors one column away. For this flat sketch, use the nominal drag pitch of 114 pixels horizontally and 106 vertically.
-
-```text
-left neighbor      Contacts       right neighbor
-(97, 257)          (211, 257)     (325, 257)
-211 − 114          211            211 + 114
+```html
+<!doctype html>
+<meta charset="utf-8" />
+<canvas width="422" height="514" style="background: black"></canvas>
+<script>
+  // Append the five JavaScript blocks here.
+</script>
 ```
 
-### 2. Turn rows into a honeycomb
+### 1. Place the anchor
 
-Slide the upper row sideways. At zero offset, the mint circle sits directly above the gold one. At half a column, it is equally far from both lower circles. This is the stagger that gives the grid its shape.
+<img align="right" width="210" src="docs/layout/step-1.svg" alt="One gold circle at the center of the 422 by 514 canvas.">
+
+Start with Contacts at the center. Canvas coordinates start in the top left, so half the width and half the height give **(211, 257)**. Let `x` and `y` describe offsets from that point. Positive values go right and down.
+
+```js
+const canvas = document.querySelector('canvas')
+const ctx = canvas.getContext('2d')
+const cx = canvas.width / 2
+const cy = canvas.height / 2
+const gold = '#ffce55'
+
+function paint(circles) {
+  ctx.clearRect(0, 0, canvas.width, canvas.height)
+  for (const { x, y, radius = 40, color } of circles) {
+    ctx.beginPath()
+    ctx.arc(cx + x, cy + y, radius, 0, 2 * Math.PI)
+    ctx.fillStyle = color
+    ctx.fill()
+  }
+}
+
+const anchor = { x: 0, y: 0, color: gold }
+paint([anchor])
+```
+
+**Check** — You should see one gold circle, 80 px across. Each call to `paint` clears the previous drawing so old positions never show through.
+
+<br clear="both">
+
+### 2. Add two neighbors
+
+<img align="right" width="210" src="docs/layout/step-2.svg" alt="Three equal circles centered at x coordinates 97, 211 and 325.">
+
+Put one neighbor on either side. Use the nominal drag pitch of 114 px horizontally and 106 px vertically for the flat sketch. Pitch is the distance **between centers**.
+
+```js
+const pitchX = 114
+const pitchY = 106
+const left = { x: -pitchX, y: 0, color: '#c3cad4' }
+const right = { x: pitchX, y: 0, color: '#68748c' }
+
+paint([left, anchor, right])
+```
+
+**Check** — The centers are at x = 97, 211 and 325. Each gap is 114 − 80 = 34 px. Try changing `pitchX` to 100 and the gap drops to 20 px. Restore 114 before continuing.
+
+<br clear="both">
+
+### 3. Stagger the rows
+
+<img align="right" width="210" src="docs/layout/step-3.svg" alt="Four rows of equal circles. The four-wide rows shift by half a column relative to the three-wide rows.">
+
+Switch from pixels to **slots**. In a row of `n` icons, subtract `(n − 1) / 2` from each zero-based column index. Three icons land at −1, 0, 1. Four land at −1.5, −0.5, 0.5, 1.5. This gives the half-column stagger automatically.
+
+The reference shows two rows above Contacts and one below. Its bottom row has one empty slot on the right. Count that slot when centering the row, then skip it when drawing.
+
+```js
+const rows = [
+  ['#56db9c', '#9faabf', '#6abcf6'],
+  ['#79ddff', '#40bcbc', '#fc6b88', '#fa8059'],
+  [left.color, gold, right.color],
+  ['#a181f1', '#ef79ad', '#409cfa', null],
+]
+
+const slots = rows.flatMap((row, j) =>
+  row
+    .map((color, i) => ({
+      u: i - (row.length - 1) / 2,
+      v: j - 2,
+      color,
+    }))
+    .filter((slot) => slot.color !== null),
+)
+
+paint(
+  slots.map(({ u, v, color }) => ({
+    x: u * pitchX,
+    y: v * pitchY,
+    color,
+  })),
+)
+```
+
+**Check** — You should see 13 circles, all with radius 40. The two closest icons above Contacts sit 57 px to either side of the centerline. At exactly half a column, the mint circle is equally far from its two lower neighbors.
+
+<br clear="both">
 
 ![Three examples shift the upper row by 0, 28.5 and 57 pixels while the lower row stays fixed.](docs/layout/stagger-effect.svg)
 
-The code gets this offset by centering each row independently. Number rows and columns from zero. A four-icon row lands at −1.5, −0.5, 0.5 and 1.5 columns. A five-icon row lands at −2, −1, 0, 1 and 2.
+### 4. Bend the grid
 
-```text
-u = column − (iconsInRow − 1) / 2 + panX
-v = row − focusRow + panY
+<img align="right" width="210" src="docs/layout/step-4.svg" alt="The same 13 circles at their projected centers, still with a uniform 40 pixel radius.">
+
+Compare the flat sketch with [p00](comparison/references/p00.png). In the sketch, all four icons above Contacts sit at y = 151. In the simulator the inner pair sits at **152** and the outer pair at **162**. A single scale factor cannot create that bend.
+
+For this one frame, symmetry lets us describe all 13 positions with six samples from the [calibrated surface](src/device/rect-surface.json). Use absolute slot coordinates as keys. Each entry contains the horizontal offset, vertical offset and radius in pixels. Leave the radius aside until step 5.
+
+```js
+const samples = {
+  '0,0': [0, 0, 53.5],
+  '1,0': [117.98, 0, 47.27],
+  '0.5,1': [55.98, 104.99, 46.51],
+  '1.5,1': [160, 95, 40.14],
+  '0,2': [0, 193.96, 40.67],
+  '1,2': [104.99, 189.99, 36.19],
+}
+
+function sample(u, v) {
+  return samples[[Math.abs(u), Math.abs(v)].join(',')]
+}
+
+const bent = slots.map(({ u, v, color }) => {
+  const [dx, dy] = sample(u, v)
+  return { x: Math.sign(u) * dx, y: Math.sign(v) * dy, color }
+})
+
+paint(bent)
 ```
 
-Here `u` and `v` count **slots**, with positive directions right and down. The watch starts with `focusRow = 3`. Its gesture code stores a column as 92 logical units and a row as 80. The [comparison slots](comparison/slots.json) already use Contacts as their origin because the simulator shows only part of the menu.
+**Check** — The upper-left slot `(−1.5, −1)` moves from (40, 151) to (51, 162). Its right-hand mirror lands at (371, 162). The centers now follow an arc, but every radius is still 40 px.
 
-### 3. Bend the rows and resize the icons
+<br clear="both">
 
-Look at the four icons directly above Contacts in [p00](comparison/references/p00.png). A flat grid would put all four centers at the same height. The measured inner pair sits at **y = 152** and the outer pair at **y = 162**. Moving sideways changes the vertical position as well as the radius.
+### 5. Size each icon
+
+<img align="right" width="210" src="docs/layout/step-5.svg" alt="Finished p00 layout. Contacts is largest at the center and the outer icons taper toward the edges.">
+
+Keep the centers from step 4. Read the third number from the same sample for each slot. A reflection changes the direction of an offset, while the radius stays positive.
+
+```js
+const finished = bent.map((circle, i) => {
+  const { u, v } = slots[i]
+  const [, , radius] = sample(u, v)
+  return { ...circle, radius }
+})
+
+paint(finished)
+```
+
+**Check** — Contacts grows to a radius of 53.50 px. The top corners shrink to 36.19 px. Compare your canvas with the [p00 screenshot baseline](tests/screenshots/p00.png).
+
+<br clear="both">
 
 ![The inner two icons are 10 pixels higher and about 6.4 pixels larger in radius than the outer two. Dashed circles show a flat grid for comparison.](docs/layout/bend-row.svg)
 
-A single scale factor cannot explain that row. We need three functions of **both** coordinates. [`rectBubble(u, v)`](src/device/rect-grid.ts) returns two offsets from the display center and a radius. On a 422 × 514 screenshot, the conversion to screen pixels is
+## From a single frame to a moving grid
 
-```text
-screenX = 211 + X(u, v)
-screenY = 257 + Y(u, v)
-radius  = R(u, v)
+Six samples cover this particular arrangement. Dragging introduces fractional coordinates between samples. The viewer handles them with [`rectBubble`](src/device/rect-grid.ts), which interpolates the full grid and returns both offsets and the radius together. In the project, the equivalent of steps 4 and 5 looks like this.
+
+```ts
+import { rectBubble } from './src/device/rect-grid'
+
+function project(panX: number, panY: number, moving: boolean) {
+  return slots.map(({ u, v, color }) => ({
+    ...rectBubble(u + panX, v + panY, moving),
+    color,
+  }))
+}
 ```
 
-We assume mirror symmetry. Reflecting a slot left to right changes the sign of X, while Y and R stay the same. Reflecting top to bottom changes the sign of Y. That lets us store one quadrant, spanning 2.5 columns and 3.5 rows.
-
-### 4. Move the whole grid
+The tutorial follows [the simulator's slots](comparison/slots.json), with Contacts at row index 2. The watch starts with Calendar at row index 3 and stores one column as 92 logical units and one row as 80. Both layouts use the same projection once the offsets are expressed in slots.
 
 Subtract one from `panY` and keep every icon in its original slot. Contacts travels up about 107 pixels, shrinking from a radius of 53.5 to 47.8 pixels. The uppermost icons travel much less and almost disappear. Every icon gets the same logical offset. The projection determines how far each one travels on screen.
 

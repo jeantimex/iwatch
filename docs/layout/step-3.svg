@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="422" height="514" viewBox="0 0 422 514" role="img" aria-labelledby="title">
+<title id="title">Step 3 - Stagger the rows</title>
+<rect width="422" height="514" fill="black"/>
+<circle cx="97" cy="45" r="40" fill="#56db9c"/>
+<circle cx="211" cy="45" r="40" fill="#9faabf"/>
+<circle cx="325" cy="45" r="40" fill="#6abcf6"/>
+<circle cx="40" cy="151" r="40" fill="#79ddff"/>
+<circle cx="154" cy="151" r="40" fill="#40bcbc"/>
+<circle cx="268" cy="151" r="40" fill="#fc6b88"/>
+<circle cx="382" cy="151" r="40" fill="#fa8059"/>
+<circle cx="97" cy="257" r="40" fill="#c3cad4"/>
+<circle cx="211" cy="257" r="40" fill="#ffce55"/>
+<circle cx="325" cy="257" r="40" fill="#68748c"/>
+<circle cx="40" cy="363" r="40" fill="#a181f1"/>
+<circle cx="154" cy="363" r="40" fill="#ef79ad"/>
+<circle cx="268" cy="363" r="40" fill="#409cfa"/>
+</svg>
