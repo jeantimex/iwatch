@@ -1,6 +1,7 @@
 // Geometry and motion ported from ElenixOS eos_bubble_grid.c (Apache-2.0).
 // This TypeScript port uses floating-point texture coordinates and Canvas rendering.
 import * as T from 'three'
+import { rectBubble, rectPitch } from './rect-grid'
 import { roundBubble, roundCore, roundDiameter, shapeTransitionSeconds } from './round-grid'
 import atlasUrl from '../assets/watch-app-icons.png'
 import { makeMenuEditor } from './menu-editor'
@@ -18,10 +19,14 @@ const rows = [
   ['Clock'],
 ]
 const { clamp } = T.MathUtils
+const columnPitch = 92
 const grid = rows.flatMap((names, row) =>
-  names.map((name, column) => ({ name, row, x: (column - (names.length - 1) / 2) * 92 })),
+  names.map((name, column) => ({ name, row, x: (column - (names.length - 1) / 2) * columnPitch })),
 )
 const rowPitch = 80
+const rectHeight = 505 * 1.005
+const pixelScale = rectHeight / 514
+const rectAspect = 0.95
 const clockZoomSeconds = 0.36
 const halfHeight = grid.find(slot => slot.name === 'Calendar')!.row * rowPitch
 const horizontalExtent = Math.max(...grid.map((node) => Math.abs(node.x)))
@@ -32,12 +37,7 @@ function drag(offset: number, extent: number) {
   return excess > 0 ? Math.sign(offset) * (limit + excess / (1 + excess / 20)) : offset
 }
 
-function compact(value: number, core: number) {
-  const excess = Math.max(0, Math.abs(value) - core)
-  return value - Math.sign(value) * excess * 0.55 * Math.min(1, excess / 120)
-}
-
-function visual(x: number, y: number, round: boolean) {
+function visual(x: number, y: number, round: boolean, moving: boolean) {
   if (round) {
     const distance = Math.hypot(x, y)
     const rimWeight = 1 - T.MathUtils.smoothstep(distance / (roundDiameter / 2), 0.45, 1)
@@ -45,47 +45,18 @@ function visual(x: number, y: number, round: boolean) {
     const spread = 1 + 0.12 * Math.exp(-(distance ** 2) / (2 * 92 ** 2)) * rimWeight
     return roundBubble(x * spread, y * spread, 40 * magnification)
   }
-  const dx = Math.abs(x),
-    dy = Math.abs(y)
-  let edge = dx > 70 && dy > 100 ? Math.hypot(dx - 70, dy - 100) - 50 : Math.max(dx - 120, dy - 150)
-  // Ease through the core boundary where the corner distance first takes effect.
-  edge = Math.max(0, edge) * T.MathUtils.smoothstep(Math.max(dx - 120, dy - 150), -8, 0)
-  const fringe = clamp(edge / 120, 0, 1)
-  x = compact(x, 120)
-  y = compact(y, 150)
-  const limit = 92 * 0.08
-  const pull = limit * fringe + 2 * Math.max(0, edge - 140)
-  const cx = Math.abs(x) - 70,
-    cy = Math.abs(y) - 100
-  if (cx > 0 && cy > 0) {
-    const length = Math.hypot(cx, cy)
-    x -= Math.sign(x) * Math.min(limit, (pull * cx) / length)
-    y -= Math.sign(y) * Math.min(limit, (pull * cy) / length)
-  } else if (Math.abs(x) > 120) {
-    x -= Math.sign(x) * Math.min(limit, pull)
-  } else if (Math.abs(y) > 150) {
-    y -= Math.sign(y) * Math.min(limit, pull)
+  // The texture is narrower than the physical screen. Apply the same
+  // compensation to centers and artwork so the projected icons stay circular.
+  const point = rectBubble(x / columnPitch, y / rowPitch, moving)
+  return {
+    x: point.x * pixelScale * rectAspect,
+    y: point.y * pixelScale,
+    radius: point.radius * pixelScale,
   }
-  // Nested superellipses approximate the rounded 414 x 505 display contour.
-  // Keep the deformation anchored at the rim as the grid moves underneath it.
-  const surfaceDistance = ((x / 207) ** 4 + (y / 252.5) ** 4) ** 0.25
-  const rimWeight = 1 - T.MathUtils.smoothstep(surfaceDistance, 0.45, 1)
-  const magnification = 1 + 0.135 * Math.exp(-12 * surfaceDistance ** 2) * rimWeight
-  // Give the upper and lower rows a gentle crown across their width.
-  // It fades toward the rim and leaves the focused bubble at its original size.
-  const rowBend = T.MathUtils.smoothstep(dy, 80, 160) * (1 - T.MathUtils.smoothstep(dy, 160, 240))
-  const centerWeight = Math.exp(-0.5 * (x / 46) ** 2)
-  const radius = 40 * (1 - 0.94 * fringe) * magnification * (1 + 0.055 * rowBend * centerWeight)
-
-  // Radial displacement peaks one honeycomb pitch from the focus. The six
-  // nearest neighbors gain clearance while further rows share the falloff.
-  const spread = 0.12 * Math.exp(-(x * x + y * y) / (2 * 92 ** 2)) * rimWeight
-  return { x: x * (1 + spread), y: y * (1 + spread), radius }
 }
 
 export function makeWatchDisplay() {
-  const rectWidth = 414
-  const rectHeight = 505 * 1.005
+  const rectWidth = 422 * pixelScale
   const canvas = document.createElement('canvas')
   // Leave texture space around the grid for the larger Series 8 round crystal.
   canvas.width = canvas.height = 576
@@ -95,12 +66,33 @@ export function makeWatchDisplay() {
   texture.colorSpace = T.SRGBColorSpace
   texture.flipY = false
   texture.center.set(0.5, 0.5)
-  texture.repeat.set(rectWidth * 0.95 / canvas.width, rectHeight / canvas.height)
+  texture.repeat.set(rectWidth * rectAspect / canvas.width, rectHeight / canvas.height)
   texture.anisotropy = 8
 
   const atlas = new Image()
   atlas.src = atlasUrl
-  const ready = atlas.decode()
+  // Measure each tile's opaque area once to compensate for transparent margins.
+  const artworkScale: number[] = []
+  const ready = atlas.decode().then(() => {
+    const sheet = document.createElement('canvas')
+    sheet.width = atlas.naturalWidth
+    sheet.height = atlas.naturalHeight
+    const source = sheet.getContext('2d')!
+    source.drawImage(atlas, 0, 0)
+    const tile = sheet.width / 8
+    const { data } = source.getImageData(0, 0, sheet.width, sheet.height)
+    const alpha = new Float64Array(grid.length)
+    for (let y = 0; y < sheet.height; y++) {
+      for (let x = 0; x < sheet.width; x++) {
+        const id = 8 * Math.floor(y / tile) + Math.floor(x / tile)
+        alpha[id] += data[4 * (y * sheet.width + x) + 3]
+      }
+    }
+    grid.forEach(({ name }, id) => {
+      if (name !== 'Calendar' && name !== 'Clock' && alpha[id])
+        artworkScale[id] = tile / (2 * Math.sqrt(alpha[id] / (255 * Math.PI)))
+    })
+  })
   const weekdayFormat = new Intl.DateTimeFormat(undefined, { weekday: 'short' })
   const calendar = document.createElement('canvas')
   calendar.width = calendar.height = 128
@@ -180,24 +172,26 @@ export function makeWatchDisplay() {
   let pressedIcon = -1
   let round = false
   let dialDiameterRatio = 0.92
-  let iconAspect = 0.95
+  let iconAspect = rectAspect
   let horizontalPitch = 0
   let launch: { x: number; y: number; radius: number; aspect: number; elapsed: number; grid: HTMLCanvasElement; face?: HTMLCanvasElement } | undefined
   let crownRemainder = 0, crownDirection = 0, lastCrownTime = -Infinity
   function positions() {
+    const moving = dragging || x !== goalX || y !== goalY
     const points = editor.order.map((_, i) =>
-      visual(grid[i].x + x, grid[i].row * rowPitch - halfHeight + y, round),
+      visual(grid[i].x + x, grid[i].row * rowPitch - halfHeight + y, round, moving),
     )
+    if (!round) return points
     // Keep the larger bubbles' silhouettes. As a side bubble runs out of
     // space, its available radius falls continuously to zero.
     const bySize = [...points].sort((a, b) => b.radius - a.radius)
     for (let i = 1; i < bySize.length; i++) {
       const bubble = bySize[i]
-      if (round ? Math.hypot(bubble.x, bubble.y) <= roundCore : Math.abs(bubble.x) <= 120) continue
+      if (Math.hypot(bubble.x, bubble.y) <= roundCore) continue
       for (let j = 0; j < i; j++) {
         const neighbor = bySize[j]
         if (neighbor.radius < 2) continue
-        const distance = Math.hypot((bubble.x - neighbor.x) / (round ? 1 : 0.95), bubble.y - neighbor.y)
+        const distance = Math.hypot(bubble.x - neighbor.x, bubble.y - neighbor.y)
         bubble.radius = Math.max(0, Math.min(bubble.radius, distance - neighbor.radius - 2))
       }
     }
@@ -218,16 +212,14 @@ export function makeWatchDisplay() {
     if (shapeTransition) {
       shapeTransition.elapsed += seconds
       shapeMix = immediate ? 1 : T.MathUtils.smoothstep(shapeTransition.elapsed, 0, shapeTransitionSeconds)
-      iconAspect = T.MathUtils.lerp(shapeTransition.aspect, round ? 1 : 0.95, shapeMix)
+      iconAspect = T.MathUtils.lerp(shapeTransition.aspect, round ? 1 : rectAspect, shapeMix)
     }
     animating = shapeMix < 1
     positions().forEach((point, i) => {
-      const hiddenAtEdge = round
-        ? Math.hypot(point.x, point.y) > roundCore
-        : Math.abs(point.x) > 120 || Math.abs(point.y) > 150
-      const threshold = hiddenAtEdge ? 3 : 2
-      // Fade out the last few pixels instead of removing a visible disk.
-      point.radius *= T.MathUtils.smoothstep(point.radius, threshold - 0.5, threshold + 1)
+      if (round) {
+        const threshold = Math.hypot(point.x, point.y) > roundCore ? 3 : 2
+        point.radius *= T.MathUtils.smoothstep(point.radius, threshold - 0.5, threshold + 1)
+      }
       const bubble = displayed[i]
       for (const key of ['x', 'y', 'radius'] as const) {
         const delta = point[key] - bubble[key]
@@ -266,7 +258,9 @@ export function makeWatchDisplay() {
       if (radius < 0.1) return
       ctx.beginPath()
       ctx.ellipse(x, y, radius * iconAspect, radius, 0, 0, 2 * Math.PI)
-      drawApp(ctx, editor.order[i], x, y, radius * iconAspect, radius)
+      const id = editor.order[i]
+      const painted = radius * (round ? 1 : (artworkScale[id] ?? 1))
+      drawApp(ctx, id, x, y, painted * iconAspect, painted)
       if (i === pressedIcon && pressAmount > 0) {
         ctx.fillStyle = `rgb(0 0 0 / ${0.3 * pressAmount})`
         ctx.fill()
@@ -336,11 +330,11 @@ export function makeWatchDisplay() {
       launch = undefined
       dialDiameterRatio = value ? 0.98 : 0.92
       lastCrownTime = -Infinity
-      // Both models use the Ultra's original vertical pitch (5.30 studio units
-      // across the 505-pixel rectangular face). More glass reveals more canvas.
+      // Fit the full calibrated viewport to the rectangle. The custom round
+      // face keeps its original physical pixel pitch.
       const pitch = 5.30 / rectHeight
-      const width = screenWidth / pitch * (value ? 1 : 0.95)
-      const height = screenHeight / pitch
+      const width = value ? screenWidth / pitch : rectWidth * rectAspect
+      const height = value ? screenHeight / pitch : rectHeight
       texture.repeat.set(width / canvas.width, height / canvas.height)
       clock.invalidate()
       if (horizontalPitch && value === round) return
@@ -354,7 +348,7 @@ export function makeWatchDisplay() {
       shapeTransition = animate
         ? {
             from: editor.order.map((_, i) => ({ ...lastFrame[i], x: lastFrame[i].x * scaleX })),
-            aspect: (editProgress > 0 ? (round ? 1 : 0.95) : iconAspect) * scaleX,
+            aspect: (editProgress > 0 ? (round ? 1 : rectAspect) : iconAspect) * scaleX,
             elapsed: 0,
           }
         : undefined
@@ -364,7 +358,7 @@ export function makeWatchDisplay() {
       pressedIcon = -1
       pressAmount = pressTarget = 0
       round = value
-      if (!animate) iconAspect = round ? 1 : 0.95
+      if (!animate) iconAspect = round ? 1 : rectAspect
       editor.setRound(round)
       if (!clock.active) draw(0, !animate)
     },
@@ -445,7 +439,7 @@ export function makeWatchDisplay() {
       if (clock.active) {
         launch = undefined
         clock.invalidate()
-        clock.press(px / (round ? 1 : 0.95), py)
+        clock.press(px / (round ? 1 : rectAspect), py)
         holdTimer = window.setTimeout(() => clock.hold(), 650)
         return
       }
@@ -495,8 +489,11 @@ export function makeWatchDisplay() {
       travelY += dy
       if (Math.max(Math.abs(travelX), Math.abs(travelY)) > 12) pressTarget = 0
       dragging = true
-      x = drag(x + dx, horizontalExtent)
-      y = drag(y + dy, halfHeight)
+      // Convert texture deltas back into logical slots at the central pitch.
+      const moveX = round ? dx : (dx * columnPitch) / (rectPitch.x * pixelScale * rectAspect)
+      const moveY = round ? dy : (dy * rowPitch) / (rectPitch.y * pixelScale)
+      x = drag(x + moveX, horizontalExtent)
+      y = drag(y + moveY, halfHeight)
       animating = true
     },
     release(commit = true) {
@@ -538,7 +535,7 @@ export function makeWatchDisplay() {
       if (clock.active || launch) {
         // The grid compensates its icon widths for rectangular UVs. Apply the
         // same correction to the whole dial so both hands and ticks stay round.
-        const aspect = round ? 1 : 0.95
+        const aspect = round ? 1 : rectAspect
         const width = texture.repeat.x * canvas.width / aspect
         const height = texture.repeat.y * canvas.height
         if (reducedMotion && launch) {

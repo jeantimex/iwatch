@@ -9,69 +9,61 @@ Explore the Apple Watch Ultra 3 and Series 8 in an interactive Three.js viewer. 
 
 ## How the bubble grid works
 
-Follow Calendar, the gold circle in the diagrams. With the menu at rest, Calendar sits at the center and has a radius of **45.4 pixels**. Drag the menu one column to the right and Calendar gets smaller while its left neighbor grows into focus. Each app keeps its place in the list. Its distance from the center of the **face** determines where and how large it appears. All distances below are pixels in the display texture.
+The viewer starts with a flat honeycomb. The default menu has seven alternating four- and five-icon rows plus Clock on a partial eighth row. Each row is centered, so adjacent rows are half a column apart. Calendar starts in the center.
 
-### Place the slots on a honeycomb
+### From slots to screen pixels
 
-The default menu has 31 apps in seven rows, alternating between four and five slots. Each row is centered independently. With zero-based row and column indices, the logical center of a slot is
-
-```text
-x = (column − (slotsInRow − 1) / 2) × 92
-y = (row − 3) × 80
-```
-
-![Four-slot and five-slot rows sharing a centerline, with horizontal pitch 92 px and vertical pitch 80 px.](docs/layout/staggered-slots.svg)
-
-The five-slot middle row has x coordinates −184, −92, 0, 92, and 184. The four-slot row above it has centers at −138, −46, 46, and 138. That 46-pixel stagger puts each circle in the gap between two circles in the next row. The diagonal neighbor distance is about 92.3 pixels, almost exactly the horizontal spacing.
-
-### Bend the grid around the center
-
-![Animated colored circles show three straight, evenly sized rows bending around Calendar. Calendar grows in place, nearby circles spread outward, and the outer circles shrink and gather inward.](docs/layout/focus-bend.svg)
-
-The animation blends the logical slots into their painted positions so you can see the deformation. During browsing, the viewer adds the drag offset to every slot and computes that painted layout for the current frame. The bend comes from three calculations.
-
-1. **Grow the focused circle.** Start with a 40-pixel radius. Let `s` measure distance from the face center in units of the face boundary. The magnification is `1 + 0.135 × exp(−12s²) × w`, where `w = 1 − smoothstep(0.45, 1, s)`. At the center, both weights equal one, so the radius is `40 × 1.135 = 45.4`. Halfway to the boundary, the exponential is already down to about 0.05. The center boost extends smoothly to nearby icons as they move.
-2. **Make space around it.** The center of each bubble receives an outward displacement proportional to its position vector. The multiplier added to that vector is `0.12 × exp(−d² / (2 × 92²)) × w`, where `d` is its distance in pixels at this stage. The origin stays fixed. A neighbor one column to the right moves from x = 92 to about 98.7 on the rectangle. In the rows above and below, both coordinates change. Bubbles near the middle of a row shift vertically more than those farther across it, giving the row its slight arc.
-3. **Gather the outer circles inward.** Near the rim, the face-specific rules compress the spacing and taper the radius. On the rectangle, a small additional radius boost peaks at 5.5% on the vertical centerline, 160 pixels above or below the focus. It accentuates those rows and fades toward their sides. The circle uses the same central magnification and outward spread, with a radial rule for its entire rim.
-
-![Worked rectangular example. Three slots at x = 0, 92 and 184 end up at x = 0, 98.7 and 162.8 with radii 45.4, 40.5 and 19.9 pixels.](docs/layout/focus-profile.svg)
-
-The last two circles show why both size and position matter. The inner neighbor moves **out** by 6.7 pixels to clear Calendar. The outer neighbor moves **in** by 21.2 pixels as its radius falls to 19.9. These are settled values from the default grid, including the clearance check.
-
-### Follow the boundary of each face
-
-![The same colored grid moves horizontally, vertically, and along both diagonals on a rounded rectangle and a circle. The gold Calendar icon returns to center after each drag.](docs/layout/face-boundaries.svg)
-
-Follow the gold circle through four drags of equal length. On the circular face it reaches the same size at the end of each drag. On the rectangle, look at the outer circles during a diagonal drag: their spacing changes as they approach a rounded corner.
-
-**Rounded rectangle.** The display texture is 414 × 505. The edge calculation first measures how far an icon lies beyond a central rounded rectangle with half-extents of 120 and 150 pixels and a corner radius of 50. The excess distance, eased near the core boundary, becomes a fringe factor from zero to one over the next 120 pixels. The base radius is multiplied by `1 − 0.94 × fringe`. The algorithm also compresses the x and y excess separately and adds a small inward pull, directed diagonally in the corners.
-
-After that compaction, a second distance controls the center magnification and spread. It follows a superellipse, whose relatively flat sides and rounded corners approximate the display outline.
+For a slot in column `c` of row `r` (both zero-based), the input to [rectBubble](src/device/rect-grid.ts) is
 
 ```text
-s = ((x / 207)⁴ + (y / 252.5)⁴)^(1/4)
+column = c - (slotsInRow - 1) / 2 + horizontalPan
+row    = r - 3 + verticalPan
 ```
 
-**Circle.** Here `s` is ordinary radial distance divided by the display radius. The viewer applies the center spread first. Then it measures the resulting distance `d`. Inside 110 pixels, the circular edge rule leaves the bubble alone. Beyond that core, it keeps the direction and remaps both the distance and the radius. The usable rim `R` sits two pixels inside the physical circle.
+Pan is in columns and rows. The gesture code stores these in logical units of 92 and 80 respectively. The projection returns the horizontal and vertical displacement from screen center and the radius in 422 ? 514 simulator pixels.
 
-```text
-F             = R − 110
-t             = clamp((d − 110) / (2F), 0, 1)
-newDistance   = 110 + F × t × (2 − t)
-newRadius     = min(radius × (1 − 3t² + 2t³), R − newDistance)
-```
+| Slot relative to focus | Screen center | Radius  |
+| ---------------------- | ------------- | ------- |
+| (0, 0)                 | (211, 257)    | 53.5 px |
+| (1, 0)                 | (329, 257)    | 47.3 px |
+| (0.5, ?1)              | (267, 152)    | 46.5 px |
+| (1.5, ?1)              | (371, 162)    | 40.1 px |
 
-At the core boundary the center still moves at full speed. Halfway through the taper (`t = 0.5`), it has traveled three quarters of the available fringe and its radius is at most half its incoming value. At `t = 1`, the center reaches the usable rim and the radius reaches zero. A bubble approaching at 45° follows exactly the same curve as one moving straight up.
+Notice how the last two icons share a logical row but their screen heights differ by 10 pixels. The bend depends on both coordinates. To represent it, the viewer stores one quadrant of [three smooth surfaces](src/device/rect-surface.json) for horizontal position, vertical position and radius. Each sample is a tenth of a column and a quarter of a row apart. Catmull-Rom interpolation blends the nearest four values along each axis. Mirroring gives the other three quadrants. Small circles fade down to zero near the rim.
 
-**Resolve clearance.** After either shape has placed the bubbles, the viewer checks larger ones first. On the rectangle this pass applies to bubbles past x = ±120 at the sides. On the circle it applies outside the radial core. A smaller bubble can use at most the distance to a larger neighbor's center minus that neighbor's radius and a two-pixel gap. The rectangle accounts for the painted icon's 0.95 horizontal aspect when measuring distance. The last few pixels of radius taper away, so a nearly invisible icon can disappear continuously.
+[Watch display](src/device/watch-display.ts) converts those screen pixels to texture coordinates, accounting for the rectangular OLED's horizontal scale and transparent margins around the icon artwork. The custom circular face keeps a separate [radial projection](src/device/round-grid.ts).
+
+### Compare with the simulator
+
+Run `npm run dev` and open `/comparison/` on the local Vite server. Select p00 through p12 with the arrow keys, drag the circles, and adjust the overlay fill. Contacts is gold. The test page uses the simulator's 13 slots and omits List View. The watch uses the same projection with its own apps and saved ordering. The reference screenshots stay out of the production build.
+
+Click the pixel difference map to zoom 4× around a point. Pink marks simulator-only pixels and cyan marks projected-only pixels. The map fills the icon interiors and samples the screenshot within two pixels of each measured edge. It compares half the local interior brightness against the screenshot edge and 50% alpha against the rendered circles. Antialiasing can cause differences even when the fitted centers and radii agree.
+
+Run `node comparison/check.mjs` to compare visibility, center distance and absolute radius error for every measured icon and to check bounds and neighbor clearance between frames. These are calibration errors on the supplied screenshots. They do not establish the exact watchOS formula or measure the 3D renderer.
+
+The [calibration inputs](comparison/frames.json) contain measured circle centers and radii, with nulls for hidden icons. Each frame has one estimated pan vector relative to Contacts at (0, 0). The measurements come from the outer silhouette of each icon, sampling the half-intensity edge along radial lines. Pan and a coarse [half-slot surface](comparison/seed.json) were fitted jointly by least squares, then refined against the measurements. The coarse surface guides interpolation where there are few samples.
+
+To adjust the projection, edit the measurements or seed and run `python comparison/calibrate.py` with NumPy installed. This regenerates the surface using smooth local corrections, with the saved pan values held fixed. Rerun the checks and inspect the overlays. Only the generated surface is needed at runtime.
+
+### Screenshot tests
+
+After `npm ci`, install the pinned Chromium headless shell once with `npx playwright install chromium --only-shell`. Run `npm test` for the geometry checks, motion sweep and screenshots, or `npm run test:screenshots` for screenshots alone.
+
+The tests capture the projected circles at 422 × 514 for all 13 calibration frames and a diagonal drag. The PNGs in `tests/screenshots/` record the expected rendering. The simulator originals in `comparison/references/` stay separate. The extra RGB check catches one-pixel shifts that Playwright can classify as antialiasing.
+
+Review failures in `test-results/`. For an intentional change, regenerate only the affected baseline, for example `npm run test:screenshots -- --update-snapshots=all --grep p04`. Inspect the updated PNG before accepting it.
 
 ### Drag, release, and snap
+
+During drags, crown travel and snapping, the viewer follows the calibrated half columns and whole rows. It reconstructs the intermediate rows and limits the slope across the drag to prevent side-to-side wobble. The movement test checks that the bend stays inward across the central three columns and four rows. Small icons can still fan out at the rim.
+
+Every snap destination coincides with a sample, so the settled positions stay unchanged. Intermediate moving positions can differ from the static calibration frames. On the comparison page a drag can start between slots, so the initial difference fades out over the first half slot.
 
 A raycast finds the touched triangle on the 3D screen. Its UV coordinates locate the touch on the canvas. During a drag, the viewer extends that triangle's plane so movement continues across the bezel. UV deltas become pixel deltas using the texture dimensions and repeat factors. Dragging beyond the grid's travel limit gives diminishing movement.
 
 ![Animated snap example. At release a teal slot is 34 pixels left of center and Calendar is 58 pixels right. The whole grid moves right until teal reaches the center.](docs/layout/release-snap.svg)
 
-On release, the viewer finds the **occupied logical slot** closest to the origin after adding the current offset. Its negated slot coordinates become the target offset for both axes. In the example, the offset is +58 and the nearest slot starts at −92, so the target is +92. This also works when the last row is only partly occupied. For a frame lasting `dt` seconds, the offset closes `1 − exp(−dt / 0.085)` of the remaining gap. A separate 32 ms time constant smooths the painted positions and radii as neighbor clearance changes.
+On release, the viewer finds the **occupied logical slot** closest to the origin after adding the current offset. Its negated slot coordinates become the target offset for both axes. In the example, the offset is +58 and the nearest slot starts at −92, so the target is +92. This also works when the last row is only partly occupied. For a frame lasting `dt` seconds, the offset closes `1 − exp(−dt / 0.085)` of the remaining gap. A separate 32 ms time constant smooths the painted positions and radii as the menu moves.
 
 ### Press, edit, and switch shapes
 
