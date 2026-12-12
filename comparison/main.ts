@@ -1,4 +1,4 @@
-import { rectBubble, rectPitch } from '../src/device/rect-grid'
+import { watchBubble, calibrationBubble, rectPitch } from '../src/device/rect-grid'
 import frames from './frames.json'
 import slots from './slots.json'
 
@@ -41,11 +41,11 @@ let dragOrigin: { x: number; y: number; pan: number[] } | undefined
 function projected(column: number, row: number) {
   const [x, y] = frames[index].pan
   const travel = Math.hypot(pan[0] - x, pan[1] - y)
-  if (!travel) return rectBubble(column + x, row + y)
-  const point = rectBubble(column + pan[0], row + pan[1], true)
+  if (!travel) return calibrationBubble(column + x, row + y)
+  const point = watchBubble(column + pan[0], row + pan[1])
   if (travel < 0.5) {
-    const start = rectBubble(column + x, row + y)
-    const anchor = rectBubble(column + x, row + y, true)
+    const start = calibrationBubble(column + x, row + y)
+    const anchor = watchBubble(column + x, row + y)
     const t = travel * 2
     const weight = 1 - t * t * (3 - 2 * t)
     for (const key of ['x', 'y', 'radius'] as const)

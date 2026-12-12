@@ -1,7 +1,7 @@
 // Geometry and motion ported from ElenixOS eos_bubble_grid.c (Apache-2.0).
 // This TypeScript port uses floating-point texture coordinates and Canvas rendering.
 import * as T from 'three'
-import { rectBubble, rectPitch } from './rect-grid'
+import { rectPitch, watchBubble } from './rect-grid'
 import { roundBubble, roundCore, roundDiameter, shapeTransitionSeconds } from './round-grid'
 import atlasUrl from '../assets/watch-app-icons.png'
 import { makeMenuEditor } from './menu-editor'
@@ -37,7 +37,7 @@ function drag(offset: number, extent: number) {
   return excess > 0 ? Math.sign(offset) * (limit + excess / (1 + excess / 20)) : offset
 }
 
-function visual(x: number, y: number, round: boolean, moving: boolean) {
+function visual(x: number, y: number, round: boolean) {
   if (round) {
     const distance = Math.hypot(x, y)
     const rimWeight = 1 - T.MathUtils.smoothstep(distance / (roundDiameter / 2), 0.45, 1)
@@ -47,7 +47,7 @@ function visual(x: number, y: number, round: boolean, moving: boolean) {
   }
   // The texture is narrower than the physical screen. Apply the same
   // compensation to centers and artwork so the projected icons stay circular.
-  const point = rectBubble(x / columnPitch, y / rowPitch, moving)
+  const point = watchBubble(x / columnPitch, y / rowPitch)
   return {
     x: point.x * pixelScale * rectAspect,
     y: point.y * pixelScale,
@@ -177,9 +177,8 @@ export function makeWatchDisplay() {
   let launch: { x: number; y: number; radius: number; aspect: number; elapsed: number; grid: HTMLCanvasElement; face?: HTMLCanvasElement } | undefined
   let crownRemainder = 0, crownDirection = 0, lastCrownTime = -Infinity
   function positions() {
-    const moving = dragging || x !== goalX || y !== goalY
     const points = editor.order.map((_, i) =>
-      visual(grid[i].x + x, grid[i].row * rowPitch - halfHeight + y, round, moving),
+      visual(grid[i].x + x, grid[i].row * rowPitch - halfHeight + y, round),
     )
     if (!round) return points
     // Keep the larger bubbles' silhouettes. As a side bubble runs out of

@@ -190,14 +190,14 @@ paint(finished)
 
 ## From a single frame to a moving grid
 
-Six samples cover this particular arrangement. Dragging introduces fractional coordinates between samples. The viewer handles them with [`rectBubble`](src/device/rect-grid.ts), which interpolates the full grid and returns both offsets and the radius together. In the project, the equivalent of steps 4 and 5 looks like this.
+Six samples cover this particular arrangement. Dragging introduces fractional coordinates between samples. The watch uses [`watchBubble`](src/device/rect-grid.ts) for steps 4 and 5 at every position, including the final snap.
 
 ```ts
-import { rectBubble } from './src/device/rect-grid'
+import { watchBubble } from './src/device/rect-grid'
 
-function project(panX: number, panY: number, moving: boolean) {
+function project(panX: number, panY: number) {
   return slots.map(({ u, v, color }) => ({
-    ...rectBubble(u + panX, v + panY, moving),
+    ...watchBubble(u + panX, v + panY),
     color,
   }))
 }
@@ -273,10 +273,12 @@ The symbol $\odot$ means elementwise multiplication. The regularization paramete
 
 ## Drawing between samples
 
-At runtime, [rect-grid.ts](src/device/rect-grid.ts) chooses a profile and looks up the surrounding samples. The still grid has 10 intervals per column and 4 per row. The motion grid has 2 per column and 2 per row. For either grid, interpolate across the neighboring rows first, then vertically through those results. Repeat for X, Y and R.
+The watch needs only the **6 × 8 motion grid**. Each point stores X, Y and R, for 144 numbers in total. Every snap lands on a half-column and a whole row where the two grids agree, so releasing the pointer requires no change of formula. The comparison page and error report use `calibrationBubble` to inspect the finer **26 × 15 still grid** at the simulator's original offsets.
+
+On the watch, each interval spans half a column or half a row. Multiply the absolute slot coordinates by two to find the sample coordinates. Interpolate across each neighboring row, then vertically through those results. Repeat for X, Y and R. Restore the signs of X and Y to reflect the result into the original quadrant.
 
 ```ts
-const { x, y, radius } = rectBubble(column, row, moving)
+const { x, y, radius } = watchBubble(column, row)
 const screenX = 211 + x
 const screenY = 257 + y
 ```
@@ -295,10 +297,11 @@ H(t)=a+(b-a)s(t)+t(1-t)\big[(1-t)m_0-t m_1\big]
 
 At $t=0$ the answer is $a$. At $t=1$ it is $b$. The last term shapes the path in between. To get the slope at a sample, take the difference on its left, $L$, and on its right, $D$.
 
-| Direction                                                             | Slope at the sample                | Effect                                                           |
-| --------------------------------------------------------------------- | ---------------------------------- | ---------------------------------------------------------------- |
-| Ordinary smooth interpolation                                         | $(L+D)/2$                          | Matches the Catmull–Rom curve through four samples.              |
-| Vertical variation of X and horizontal variation of Y during movement | $2LD/(L+D)$ if $LD>0$, otherwise 0 | Flattens at a turn so a nearly level section does not overshoot. |
+| Direction                                                          | Slope at the sample                | Effect                                                               |
+| ------------------------------------------------------------------ | ---------------------------------- | -------------------------------------------------------------------- |
+| Ordinary smooth interpolation                                      | $(L+D)/2$                          | Matches the Catmull–Rom curve through four samples.                  |
+| Vertical variation of X and horizontal variation of Y on the watch | $2LD/(L+D)$ if $LD>0$, otherwise 0 | Flattens at a turn so a nearly level section does not overshoot.     |
+| Horizontal variation of X at the first half-column on the watch    | $L$                                | Matches the slope at the origin, keeping the first segment straight. |
 
 **Worked example.** Move along the middle row to column 0.75. On the motion grid this is halfway between 0.5 and 1.0. Read the four neighboring radii from left to right.
 
@@ -314,7 +317,7 @@ H(½) = (a + b) / 2 + (m₀ − m₁) / 8
      = 46.895 px
 ```
 
-You can check the full result with `rectBubble(0.75, 0, true)`. Its horizontal offset is 87.51 px, so the icon is drawn at **(298.51, 257.00)**.
+You can check the full result with `watchBubble(0.75, 0)`. Its horizontal offset is 87.51 px, so the icon is drawn at **(298.51, 257.00)**.
 
 ### Why use a second grid during a drag?
 

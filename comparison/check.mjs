@@ -7,14 +7,14 @@ const server = await createServer({
   appType: 'custom',
 })
 try {
-  const { rectBubble } = await server.ssrLoadModule('/src/device/rect-grid.ts')
+  const { watchBubble, calibrationBubble } = await server.ssrLoadModule('/src/device/rect-grid.ts')
   const { default: frames } = await server.ssrLoadModule('/comparison/frames.json')
   const { default: slots } = await server.ssrLoadModule('/comparison/slots.json')
   const center = [],
     radius = []
   for (const frame of frames) {
     slots.forEach(([x, y], i) => {
-      const p = rectBubble(x + frame.pan[0], y + frame.pan[1])
+      const p = calibrationBubble(x + frame.pan[0], y + frame.pan[1])
       const ref = frame.circles[i]
       assert.equal(p.radius > 0, Boolean(ref), frame.name + ' slot ' + i)
       if (!ref) return
@@ -34,7 +34,7 @@ try {
     for (let j = -140; j <= 140; j++) {
       const x = i / 40,
         y = j / 40
-      const p = rectBubble(x, y)
+      const p = calibrationBubble(x, y)
       assert(Number.isFinite(p.x + p.y + p.radius))
       if (!p.radius) continue
       assert(Math.abs(p.x) + p.radius <= 211 && Math.abs(p.y) + p.radius <= 257)
@@ -43,7 +43,7 @@ try {
         [0.5, 1],
         [0, 2],
       ]) {
-        const q = rectBubble(x + dx, y + dy)
+        const q = calibrationBubble(x + dx, y + dy)
         if (q.radius) gap = Math.min(gap, Math.hypot(q.x - p.x, q.y - p.y) - p.radius - q.radius)
       }
     }
@@ -54,9 +54,9 @@ try {
   let worst = 0
   for (let i = -100; i <= 100; i++) {
     for (let j = -140; j <= 140; j++) {
-      const at = (dx, dy) => rectBubble((i + dx) / 40, (j + dy) / 40, true)
+      const at = (dx, dy) => watchBubble((i + dx) / 40, (j + dy) / 40)
       const p = at(0, 0)
-      if (i % 20 === 0 && j % 40 === 0) assert.deepEqual(p, rectBubble(i / 40, j / 40))
+      if (i % 20 === 0 && j % 40 === 0) assert.deepEqual(p, calibrationBubble(i / 40, j / 40))
       if (!p.radius) continue
       for (const q of [at(40, 0), at(20, 40)]) {
         if (q.radius) assert(Math.hypot(q.x - p.x, q.y - p.y) >= q.radius + p.radius)
@@ -80,9 +80,9 @@ try {
   // never weave back out. Beyond the core the small rim icons fan out again.
   for (let i = 0; i <= 60; i++) {
     for (let j = 0; j <= 80; j++) {
-      const point = rectBubble(i / 40, j / 40, true)
-      if (i) assert(point.y <= rectBubble((i - 1) / 40, j / 40, true).y + 1e-8, 'Vertical bob')
-      if (j) assert(point.x <= rectBubble(i / 40, (j - 1) / 40, true).x + 1e-8, 'Horizontal sway')
+      const point = watchBubble(i / 40, j / 40)
+      if (i) assert(point.y <= watchBubble((i - 1) / 40, j / 40).y + 1e-8, 'Vertical bob')
+      if (j) assert(point.x <= watchBubble(i / 40, (j - 1) / 40).x + 1e-8, 'Horizontal sway')
     }
   }
 } finally {

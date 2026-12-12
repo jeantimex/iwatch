@@ -55,12 +55,12 @@ try {
     deviceScaleFactor: 1,
   })
   await page.goto(server.resolvedUrls.local[0] + 'comparison/')
-  const { rectBubble } = await server.ssrLoadModule('/src/device/rect-grid.ts')
+  const { calibrationBubble } = await server.ssrLoadModule('/src/device/rect-grid.ts')
   for (const { name, pan, circles } of frames) {
     const center = [],
       radius = []
     slots.forEach(([u, v], i) => {
-      const p = rectBubble(u + pan[0], v + pan[1])
+      const p = calibrationBubble(u + pan[0], v + pan[1])
       const ref = circles[i]
       assert.equal(p.radius > 0, Boolean(ref), name + ' slot ' + i)
       if (!ref) return
