@@ -1,4 +1,4 @@
-import { motion, still } from './rect-surface.json'
+import { anchors, still } from './rect-surface.json'
 
 // Screen pixels of drag per logical slot.
 export const rectPitch = { x: 114, y: 106 }
@@ -29,6 +29,30 @@ function interpolate(position: number, curve: Curve, odd: boolean, read: (i: num
   const end = slope(curve, i + 1, d, read(i + 2) - b)
   return a + d * smoothstep(t) + t * (1 - t) * ((1 - t) * start - t * end)
 }
+
+// Insert the three half rows once. The last stored row is already at 3.5.
+function motionGrid() {
+  const rowsX = anchors.x.map((row) => [0, ...row])
+  const rowsY = [anchors.y[0].map(() => 0), ...anchors.y]
+  const radius = anchors.radius.map((row) => [...row, 0])
+  const lastWhole = rowsX.length - 2
+  const x = [rowsX[0]],
+    y = [rowsY[0]]
+  for (let j = 0; j < lastWhole; j++) {
+    // X can bend inward but should never swing outward halfway through a row.
+    const midX = rowsX[j].map((a, i) => Math.min(a, (a + rowsX[j + 1][i]) / 2))
+    const midY = rowsY[j].map((_, i) =>
+      interpolate(j + 0.5, 'smooth', true, (k) => rowsY[Math.min(k, lastWhole)][i]),
+    )
+    x.push(midX, rowsX[j + 1])
+    y.push(midY, rowsY[j + 1])
+  }
+  x.push(rowsX[lastWhole + 1])
+  y.push(rowsY[lastWhole + 1])
+  return { x, y, radius }
+}
+
+const motion = motionGrid()
 
 function project(
   grid: typeof motion,

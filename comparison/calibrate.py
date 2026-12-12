@@ -66,26 +66,22 @@ def fit(channel):
     return surface.round(2)
 
 
-def motion_grid(surface):
-    """Keep all snap destinations and smooth the rows halfway between them."""
-    # The fine grid has 4 samples per row and 10 per column.
-    grid = {name: field[::2, ::5].copy() for name, field in surface.items()}
-    x, y, radius = grid["x"], grid["y"], grid["radius"]
-    for j in range(1, len(y) - 1, 2):
-        above, below = j - 1, j + 1
-        # Bend inward and keep each radius between the two neighboring sizes.
-        x[j] = np.minimum(x[above], (x[above] + x[below]) / 2)
-        a, b = radius[above], radius[below]
-        radius[j] = np.clip(radius[j], np.minimum(a, b), np.maximum(a, b))
-
-        # Catmull-Rom at t = 1/2 has weights (-1, 9, 9, -1) / 16.
-        before = y[j - 3] if j >= 3 else -y[below]
-        after = y[j + 3] if j + 3 < len(y) else y[below]
-        y[j] = (9 * (y[above] + y[below]) - before - after) / 16
-    return grid
+def motion_anchors(surface):
+    """Keep whole rows plus the rim for centers, and half rows for radii."""
+    centers = [0, 4, 8, 12, 14]  # rows 0, 1, 2, 3 and the boundary at 3.5
+    radius = surface["radius"][::2, :-1:5].copy()
+    # Keep each intermediate size between the two neighboring sizes.
+    a, b = radius[0:6:2], radius[2:8:2]
+    radius[1:6:2] = np.clip(radius[1:6:2], np.minimum(a, b), np.maximum(a, b))
+    # Omit the zero column of X, zero row of Y and zero radius at the rim.
+    return {
+        "x": surface["x"][centers, 5::5],
+        "y": surface["y"][centers[1:], ::5],
+        "radius": radius,
+    }
 
 
 output = here.parent / "src/device/rect-surface.json"
 surface = {name: fit(i) for i, name in enumerate(["x", "y", "radius"])}
-profiles = {"still": surface, "motion": motion_grid(surface)}
+profiles = {"still": surface, "anchors": motion_anchors(surface)}
 output.write_text(json.dumps(profiles, default=np.ndarray.tolist, separators=(",", ":")) + "\n")

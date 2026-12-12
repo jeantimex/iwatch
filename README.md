@@ -250,7 +250,7 @@ We anchored p00 at zero, estimated the other offsets together with a coarse surf
 1. Interpolate the 6 × 8 seed onto a 26 × 15 grid. The spacing becomes 0.1 column horizontally and 0.25 row vertically.
 2. Evaluate the grid at every visible slot plus its frame's pan. Subtract each prediction from the measurement.
 3. Spread the corrections smoothly to nearby grid points. Near the center, mirror the corrections with the same symmetry as X, Y and R. Far from measurements, the seed has more influence.
-4. Taper the radius to zero at the outer boundary. Save the **still** grid and derive a smoother **motion** grid for dragging.
+4. Taper the radius to zero at the outer boundary. Save the **still** grid and extract the anchors for the watch.
 
 <details>
 <summary>How the correction is calculated</summary>
@@ -273,7 +273,7 @@ The symbol $\odot$ means elementwise multiplication. The regularization paramete
 
 ## Drawing between samples
 
-The watch needs only the **6 × 8 motion grid**. Each point stores X, Y and R, for 144 numbers in total. Every snap lands on a half-column and a whole row where the two grids agree, so releasing the pointer requires no change of formula. The comparison page and error report use `calibrationBubble` to inspect the finer **26 × 15 still grid** at the simulator's original offsets.
+The watch builds its **6 × 8 motion grid** once from **89 stored numbers**. Every snap lands on a half-column and a whole row where the two grids agree, so releasing the pointer requires no change of formula. The comparison page and error report use `calibrationBubble` to inspect the finer **26 × 15 still grid** at the simulator's original offsets.
 
 On the watch, each interval spans half a column or half a row. Multiply the absolute slot coordinates by two to find the sample coordinates. Interpolate across each neighboring row, then vertically through those results. Repeat for X, Y and R. Restore the signs of X and Y to reflect the result into the original quadrant.
 
@@ -327,7 +327,25 @@ A still image tells us where an icon was at one instant. It gives no guarantee a
 
 The still grid goes from 56.03 to 60.55 and back to 55.98 px. The motion grid uses **56.005 px** at the halfway point, the average of the endpoint offsets. That removes the sideways reversal.
 
-Every snap lands on a half column and a whole row. The calibration script keeps these anchors unchanged. Between rows it limits outward drift, computes the vertical midpoint with cubic weights `(−1, 9, 9, −1) / 16`, and clamps the intermediate radius between its neighbors. The innermost half column stays straight. Small icons can still fan out near the rim.
+### How 89 values fill 144 grid entries
+
+Store the centers at rows 0, 1, 2, 3 and the boundary at 3.5. Symmetry gives us a zero column for X and a zero row for Y. The radius is zero along the outermost column.
+
+| Quantity | Stored values | Reconstructed entries             |
+| -------- | ------------: | --------------------------------- |
+| X        |    5 × 5 = 25 | Center column and three half rows |
+| Y        |    4 × 6 = 24 | Center row and three half rows    |
+| Radius   |    8 × 5 = 40 | Outer column                      |
+
+For each whole row $j$ from 0 to 2, [`motionGrid`](src/device/rect-grid.ts) fills the next half row using the same column throughout.
+
+```math
+X_{j+1/2}=\min\left(X_j,\frac{X_j+X_{j+1}}{2}\right)
+\qquad
+Y_{j+1/2}=\frac{-Y_{j-1}+9Y_j+9Y_{j+1}-Y_{j+2}}{16}
+```
+
+X can move inward or hold steady. Y uses the smooth Hermite curve above at $t=0.5$, with $Y_{-1}=-Y_1$ and $Y_4=Y_3$. The boundary at 3.5 stays separate because it lies only half a row past 3. The calibration script keeps the measured half-row radii within the range of their neighbors, preserving the rapid shrink near the rim.
 
 ### From a pointer to the OLED
 
