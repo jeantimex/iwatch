@@ -273,6 +273,8 @@ The symbol $\odot$ means elementwise multiplication. The regularization paramete
 
 ## Drawing between samples
 
+[Why use separate curves for X and Y?](docs/layout/lens.md) Two icons in p00 show where a single radial lens breaks down. The experiment also checks which half-slot boundaries can be removed without disturbing the drag path.
+
 The watch builds its **6 × 8 motion grid** once from **89 stored numbers**. Every snap lands on a half-column and a whole row where the two grids agree, so releasing the pointer requires no change of formula. The comparison page and error report use `calibrationBubble` to inspect the finer **26 × 15 still grid** at the simulator's original offsets.
 
 On the watch, each interval spans half a column or half a row. Multiply the absolute slot coordinates by two to find the sample coordinates. Interpolate across each neighboring row, then vertically through those results. Repeat for X, Y and R. Restore the signs of X and Y to reflect the result into the original quadrant.
@@ -337,7 +339,7 @@ Store the centers at rows 0, 1, 2, 3 and the boundary at 3.5. Symmetry gives us 
 | Y        |    4 × 6 = 24 | Center row and three half rows    |
 | Radius   |    8 × 5 = 40 | Outer column                      |
 
-For each whole row $j$ from 0 to 2, [`motionGrid`](src/device/rect-grid.ts) fills the next half row using the same column throughout.
+For each whole row $j$ from 0 to 2, [`halfRows`](src/device/rect-grid.ts) fills the next half row using the same column throughout.
 
 ```math
 X_{j+1/2}=\min\left(X_j,\frac{X_j+X_{j+1}}{2}\right)
