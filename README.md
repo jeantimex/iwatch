@@ -7,6 +7,8 @@ Explore the Apple Watch Ultra 3 and Series 8 in Three.js. Choose a model, try di
 <p>
   <img src="docs/rectangular-watch-dark.png" width="49%" alt="Ultra 3 with a rectangular display and orange band in the dark studio. Calendar is centered.">
   <img src="docs/round-watch-light.png" width="49%" alt="The custom round display with a navy band in the light studio. The same grid tapers toward the circular rim.">
+  <img src="docs/series8-rectangle-dark.png" width="49%" alt="Angled Series 8 with a gold stainless steel case, curved rectangular glass and a Starlight Sport Loop in the dark studio.">
+  <img src="docs/series8-round-light.png" width="49%" alt="Angled Series 8 with a custom round display, red aluminum case and red Sport Loop in the light studio.">
 </p>
 
 Drag the case to rotate the watch. Drag the screen to browse apps, or scroll over the Digital Crown to move one row at a time. Hold an icon to rearrange the menu. Click the crown to finish editing.
